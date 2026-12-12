@@ -1,0 +1,49 @@
+# Secrets & Environment Files (NEVER commit to GitHub)
+.env
+*.env
+.env.*
+!.env.example
+ALL_ENVS/
+apikey.txt
+*serviceAccount*.json
+
+# Dependencies & Caches
+node_modules/
+.next/
+build/
+dist/
+out/
+.cache/
+.dart_tool/
+.gradle/
+Pods/
+target/
+releases/
+__pycache__/
+venv/
+.venv/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Sibling Projects in Backup Folder (keep portfolio repo clean)
+dynamic-qr-code/
+dynamic-qr-code-dev/
+Nextjs-cinematic-portfolio-main/
+tharoo/
+whatsapp/
+
+# Binaries, Archives & Logs
+*.apk
+*.exe
+*.msix
+*.dmg
+*.zip
+*.tar.gz
+*.log
+*.dll
+*.so
+*.dylib

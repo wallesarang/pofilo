@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Whape — WhatsApp Developer Gateway</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #FFFFFF;
+  --ink: #1A1916;
+  --ink2: #6B6860;
+  --ink3: #B0AEA8;
+  --wa: #25D366;
+  --wa-bg: #ECFBF3;
+  --rule: #E5E5E5;
+  --mono: 'JetBrains Mono', monospace;
+  --serif: 'Inter', sans-serif;
+  --sans: 'Inter', sans-serif;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+*, *::before, *::after { box-sizing: inherit; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+/* NAV */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 48px; height: 56px;
+  background: rgba(247,245,240,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--rule);
+}
+.logo {
+  font-family: var(--serif); font-size: 19px;
+  color: var(--ink); text-decoration: none; letter-spacing: -.3px;
+}
+.nav-r { display: flex; align-items: center; gap: 24px; }
+.nav-link {
+  font-family: var(--sans); font-size: 13px; font-weight: 400;
+  color: var(--ink2); text-decoration: none;
+  transition: color .15s;
+}
+.nav-link:hover { color: var(--ink); }
+.btn-signin {
+  font-family: var(--sans); font-size: 13px; font-weight: 500;
+  color: var(--ink); background: none;
+  border: 1px solid var(--rule); border-radius: 6px;
+  padding: 6px 16px; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.btn-signin:hover { border-color: var(--ink3); background: white; }
+
+/* HERO */
+.hero {
+  min-height: 100vh; display: flex; flex-direction: column;
+  justify-content: flex-end; padding: 0 48px 72px;
+  border-bottom: 1px solid var(--rule);
+}
+.hero-eyebrow {
+  font-family: var(--mono); font-size: 11px; font-weight: 300;
+  color: var(--ink2); letter-spacing: .5px; margin-bottom: 24px;
+  display: flex; align-items: center; gap: 10px;
+}
+.wa-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--wa-bg); color: #0F9B4B;
+  font-family: var(--mono); font-size: 11px; font-weight: 400;
+  padding: 3px 10px; border-radius: 999px;
+  border: 1px solid rgba(37,211,102,0.25);
+}
+.wa-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--wa); }
+.hero-title {
+  font-family: var(--serif); font-size: clamp(52px, 8vw, 108px);
+  font-weight: 400; line-height: 1.0; letter-spacing: -2px;
+  color: var(--ink); max-width: 900px; margin-bottom: 40px;
+}
+.hero-title em { font-style: italic; color: var(--ink2); }
+.hero-bottom {
+  display: flex; align-items: flex-end;
+  justify-content: space-between; gap: 48px; flex-wrap: wrap;
+}
+.hero-desc {
+  font-size: 15px; color: var(--ink2); line-height: 1.65;
+  max-width: 400px; font-weight: 300;
+}
+.hero-cta { display: flex; gap: 12px; align-items: center; flex-shrink: 0; }
+.btn-main {
+  background: var(--ink); color: var(--bg);
+  font-family: var(--sans); font-size: 14px; font-weight: 500;
+  padding: 12px 28px; border-radius: 6px;
+  border: none; cursor: pointer;
+  transition: opacity .15s, transform .15s;
+}
+.btn-main:hover { opacity: .85; transform: translateY(-1px); }
+.btn-ghost {
+  font-family: var(--mono); font-size: 12px; font-weight: 300;
+  color: var(--ink2); background: none; border: none; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+  transition: color .15s;
+}
+.btn-ghost:hover { color: var(--ink); }
+
+/* MARQUEE */
+.marquee-wrap {
+  overflow: hidden; border-bottom: 1px solid var(--rule);
+  padding: 14px 0; background: var(--wa-bg);
+}
+.marquee-track {
+  display: flex; gap: 0;
+  animation: marquee 28s linear infinite;
+  width: max-content;
+}
+.marquee-track span {
+  font-family: var(--mono); font-size: 12px; font-weight: 300;
+  color: #0F9B4B; padding: 0 32px; white-space: nowrap;
+}
+.marquee-track span::after {
+  content: '·'; margin-left: 32px; opacity: .4;
+}
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* SPLIT SECTION */
+.split {
+  display: grid; grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--rule);
+}
+.split-left {
+  padding: 72px 48px; border-right: 1px solid var(--rule);
+}
+.split-right { padding: 72px 48px; }
+.section-num {
+  font-family: var(--mono); font-size: 11px; font-weight: 300;
+  color: var(--ink3); margin-bottom: 36px; display: block;
+}
+.section-h {
+  font-family: var(--serif); font-size: clamp(28px, 3vw, 42px);
+  font-weight: 400; line-height: 1.1; letter-spacing: -.5px;
+  margin-bottom: 20px;
+}
+.section-h em { font-style: italic; color: var(--ink2); }
+.section-p {
+  font-size: 14px; color: var(--ink2); line-height: 1.7;
+  font-weight: 300; max-width: 420px;
+}
+
+/* CODE BLOCK */
+.code-block {
+  background: var(--ink); border-radius: 10px;
+  overflow: hidden; margin-top: 8px;
+}
+.code-topbar {
+  display: flex; align-items: center; gap: 7px;
+  padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+.code-dot { width: 10px; height: 10px; border-radius: 50%; }
+.code-filename {
+  margin-left: auto; font-family: var(--mono); font-size: 11px;
+  color: rgba(255,255,255,0.3);
+}
+pre.code {
+  padding: 20px 20px 22px;
+  font-family: var(--mono); font-size: 12.5px; font-weight: 300;
+  line-height: 1.8; color: rgba(255,255,255,0.65);
+  overflow-x: auto;
+}
+.tk { color: #86EFAC; }
+.ts { color: #FCA5A5; }
+.tc { color: rgba(255,255,255,0.28); font-style: italic; }
+.tp { color: #BAE6FD; }
+
+/* FEATURES LIST */
+.feat-list { list-style: none; display: flex; flex-direction: column; gap: 0; }
+.feat-item {
+  display: flex; align-items: flex-start; gap: 20px;
+  padding: 22px 0; border-bottom: 1px solid var(--rule);
+}
+.feat-item:last-child { border-bottom: none; padding-bottom: 0; }
+.feat-idx {
+  font-family: var(--mono); font-size: 11px; font-weight: 300;
+  color: var(--ink3); flex-shrink: 0; min-width: 28px; padding-top: 2px;
+}
+.feat-title { font-size: 14px; font-weight: 500; margin-bottom: 4px; color: var(--ink); }
+.feat-desc { font-size: 13px; color: var(--ink2); line-height: 1.6; font-weight: 300; }
+
+/* PRICING */
+.pricing-section {
+  padding: 80px 48px;
+  border-bottom: 1px solid var(--rule);
+}
+.pricing-header {
+  display: flex; align-items: baseline;
+  justify-content: space-between; margin-bottom: 48px; flex-wrap: wrap; gap: 16px;
+}
+.pricing-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--rule); border-radius: 12px; overflow: hidden;
+}
+.price-col {
+  padding: 32px 28px; border-right: 1px solid var(--rule);
+  transition: background .2s;
+}
+.price-col:last-child { border-right: none; }
+.price-col:hover { background: white; }
+.price-col.hl { background: var(--ink); }
+.price-col.hl:hover { background: #111; }
+.plan-label {
+  font-family: var(--mono); font-size: 11px; font-weight: 300;
+  color: var(--ink3); margin-bottom: 20px; letter-spacing: .5px;
+}
+.price-col.hl .plan-label { color: rgba(255,255,255,0.4); }
+.price-amt {
+  font-family: var(--serif); font-size: 48px; font-weight: 400;
+  letter-spacing: -1.5px; color: var(--ink); line-height: 1; margin-bottom: 6px;
+}
+.price-col.hl .price-amt { color: white; }
+.price-sup { font-family: var(--serif); font-size: 22px; vertical-align: top; margin-top: 8px; display: inline-block; }
+.price-period { font-family: var(--mono); font-size: 11px; font-weight: 300; color: var(--ink3); margin-bottom: 20px; }
+.price-col.hl .price-period { color: rgba(255,255,255,0.35); }
+.price-desc {
+  font-size: 13px; color: var(--ink2); line-height: 1.6;
+  font-weight: 300; margin-bottom: 24px; border-top: 1px solid var(--rule); padding-top: 20px;
+}
+.price-col.hl .price-desc { color: rgba(255,255,255,0.5); border-color: rgba(255,255,255,0.1); }
+.price-feats { list-style: none; display: flex; flex-direction: column; gap: 9px; margin-bottom: 28px; }
+.price-feats li { font-size: 13px; color: var(--ink2); font-weight: 300; display: flex; gap: 8px; align-items: flex-start; }
+.price-col.hl .price-feats li { color: rgba(255,255,255,0.55); }
+.price-feats li::before { content: '—'; color: var(--ink3); flex-shrink: 0; }
+.price-col.hl .price-feats li::before { color: rgba(255,255,255,0.2); }
+.btn-price {
+  width: 100%; padding: 11px 0; border-radius: 6px;
+  font-family: var(--sans); font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: all .15s;
+}
+.btn-price-light {
+  background: none; border: 1px solid var(--rule); color: var(--ink);
+}
+.btn-price-light:hover { background: white; border-color: var(--ink3); }
+.btn-price-inv {
+  background: white; color: var(--ink); border: none;
+}
+.btn-price-inv:hover { background: var(--bg); }
+
+/* FOOTER */
+.footer-band {
+  padding: 40px 48px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 20px;
+}
+.footer-left { font-family: var(--serif); font-size: 17px; color: var(--ink); }
+.footer-right { font-family: var(--mono); font-size: 11px; color: var(--ink3); font-weight: 300; text-align: right; }
+.footer-links { display: flex; gap: 20px; }
+.footer-links a { font-family: var(--mono); font-size: 11px; font-weight: 300; color: var(--ink3); text-decoration: none; }
+.footer-links a:hover { color: var(--ink2); }
+
+/* MODAL */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(26,25,22,0.6); backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg); border: 1px solid var(--rule);
+  border-radius: 12px; width: 100%; max-width: 400px; padding: 36px;
+  position: relative;
+}
+.modal-close {
+  position: absolute; top: 20px; right: 20px;
+  background: none; border: none; color: var(--ink3);
+  font-size: 20px; cursor: pointer; line-height: 1;
+  font-family: var(--sans); padding: 2px 6px; border-radius: 4px;
+}
+.modal-close:hover { color: var(--ink); background: var(--rule); }
+.modal-brand { font-family: var(--serif); font-size: 20px; margin-bottom: 28px; color: var(--ink); }
+.tab-row {
+  display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 24px;
+}
+.m-tab {
+  font-family: var(--sans); font-size: 13px; font-weight: 400;
+  color: var(--ink3); background: none; border: none;
+  padding: 8px 0; cursor: pointer; margin-right: 24px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color .15s, border-color .15s;
+}
+.m-tab.active { color: var(--ink); border-bottom-color: var(--ink); }
+.fg { margin-bottom: 16px; }
+.fl { font-family: var(--mono); font-size: 11px; font-weight: 300; color: var(--ink2); display: block; margin-bottom: 7px; letter-spacing: .5px; }
+.fi {
+  width: 100%; padding: 10px 13px;
+  background: white; border: 1px solid var(--rule);
+  border-radius: 7px; color: var(--ink); font-size: 14px;
+  font-family: var(--sans); outline: none;
+  transition: border-color .15s;
+}
+.fi:focus { border-color: var(--ink3); }
+.fi::placeholder { color: var(--ink3); }
+.fi.select-fi { cursor: pointer; }
+.btn-do {
+  width: 100%; padding: 12px; border-radius: 7px;
+  background: var(--ink); color: var(--bg);
+  font-family: var(--sans); font-size: 14px; font-weight: 500;
+  border: none; cursor: pointer; margin-top: 6px;
+  transition: opacity .15s;
+}
+.btn-do:hover { opacity: .85; }
+.modal-foot { font-family: var(--mono); font-size: 11px; color: var(--ink3); text-align: center; margin-top: 16px; font-weight: 300; }
+.modal-foot a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* TOAST */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  z-index: 300; background: var(--ink); color: var(--bg);
+  font-family: var(--mono); font-size: 12px; font-weight: 300;
+  padding: 11px 20px; border-radius: 999px;
+  display: none; align-items: center; gap: 8px;
+  white-space: nowrap;
+}
+.toast.show { display: flex; animation: tin .25s ease; }
+@keyframes tin { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 768px) {
+  nav { padding: 0 20px; }
+  .hero { padding: 0 20px 48px; }
+  .hero-title { font-size: clamp(44px, 10vw, 72px); }
+  .split { grid-template-columns: 1fr; }
+  .split-left { border-right: none; border-bottom: 1px solid var(--rule); padding: 48px 20px; }
+  .split-right { padding: 48px 20px; }
+  .pricing-section { padding: 56px 20px; }
+  .pricing-grid { grid-template-columns: 1fr; }
+  .price-col { border-right: none; border-bottom: 1px solid var(--rule); }
+  .price-col:last-child { border-bottom: none; }
+  .footer-band { padding: 32px 20px; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#">Whape</a>
+  <div class="nav-r">
+    <a href="#features" class="nav-link">Features</a>
+    <a href="#pricing" class="nav-link">Pricing</a>
+    <button class="btn-signin" onclick="openModal('login')">Sign in</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">
+    Built for Indian startups &amp; developers
+  </div>
+  <h1 class="hero-title">
+    Send messages.<br><em>Not forms.</em>
+  </h1>
+  <div class="hero-bottom">
+    <p class="hero-desc">
+      A clean HTTP API for WhatsApp messaging. OTPs, alerts, campaigns —
+      one endpoint, one API key, running in minutes. Starting at ₹100/month.
+    </p>
+    <div class="hero-cta">
+      <button class="btn-main" onclick="openModal('signup')">Get started — ₹100</button>
+      <button class="btn-ghost" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">See how it works</button>
+    </div>
+  </div>
+</div>
+
+<!-- MARQUEE -->
+<div class="marquee-wrap">
+  <div class="marquee-track" id="marquee">
+    <span>OTP delivery</span><span>Bulk campaigns</span><span>Delivery receipts</span>
+    <span>Webhooks</span><span>Media messages</span><span>Button replies</span>
+    <span>Multi-number</span><span>REST + SDK</span><span>₹100 to start</span>
+    <span>99.9% uptime</span><span>OTP delivery</span><span>Bulk campaigns</span>
+    <span>Delivery receipts</span><span>Webhooks</span><span>Media messages</span>
+    <span>Button replies</span><span>Multi-number</span><span>REST + SDK</span>
+  </div>
+</div>
+
+<!-- SPLIT: Code + Features -->
+<div class="split" id="features">
+  <div class="split-left">
+    <span class="section-num">01</span>
+    <h2 class="section-h">Three lines to<br><em>your first message</em></h2>
+    <p class="section-p" style="margin-bottom:28px;">
+      Install the SDK, paste your key, send. No dashboard wizard, no approval queue to navigate through.
+    </p>
+    <div class="code-block">
+      <div class="code-topbar">
+        <span class="code-dot" style="background:#FF5F57;"></span>
+        <span class="code-dot" style="background:#FEBC2E;"></span>
+        <span class="code-dot" style="background:#28C840;"></span>
+        <span class="code-filename">send.js</span>
+      </div>
+      <pre class="code"><span class="tc">// npm install whape</span>
+<span class="tk">import</span> Whape <span class="tk">from</span> <span class="ts">'whape'</span>
+
+<span class="tk">const</span> whape = <span class="tk">new</span> Whape(<span class="ts">'wh_live_••••••••'</span>)
+
+<span class="tk">await</span> whape.send({
+  <span class="tp">to</span>: <span class="ts">'+91 98765 43210'</span>,
+  <span class="tp">text</span>: <span class="ts">'Your OTP is 847291'</span>
+})
+
+<span class="tc">// { id: 'msg_01JF...', status: 'sent' }</span></pre>
+    </div>
+  </div>
+
+  <div class="split-right">
+    <span class="section-num">02</span>
+    <h2 class="section-h" style="margin-bottom:32px;">What you get<br><em>out of the box</em></h2>
+    <ul class="feat-list">
+      <li class="feat-item">
+        <span class="feat-idx">01</span>
+        <div>
+          <div class="feat-title">OTP & transactional</div>
+          <div class="feat-desc">Sub-2-second delivery with automatic retries. Delivery receipt webhooks so you know exactly when it landed.</div>
+        </div>
+      </li>
+      <li class="feat-item">
+        <span class="feat-idx">02</span>
+        <div>
+          <div class="feat-title">Bulk & broadcast</div>
+          <div class="feat-desc">Template-based campaigns to any size contact list. Rate limiting and batching handled on our end.</div>
+        </div>
+      </li>
+      <li class="feat-item">
+        <span class="feat-idx">03</span>
+        <div>
+          <div class="feat-title">Rich media & buttons</div>
+          <div class="feat-desc">Images, PDFs, voice notes, quick-reply buttons, and list menus — same API, extra parameters.</div>
+        </div>
+      </li>
+      <li class="feat-item">
+        <span class="feat-idx">04</span>
+        <div>
+          <div class="feat-title">Multi-number routing</div>
+          <div class="feat-desc">Connect multiple WhatsApp numbers under one key. Route by use-case or region from a single integration.</div>
+        </div>
+      </li>
+    </ul>
+  </div>
+</div>
+
+<!-- PRICING -->
+<div class="pricing-section" id="pricing">
+  <div class="pricing-header">
+    <div>
+      <span class="section-num" style="margin-bottom:12px;">03</span>
+      <h2 class="section-h">Pricing</h2>
+    </div>
+    <p style="font-family:var(--mono);font-size:12px;font-weight:300;color:var(--ink3);max-width:280px;line-height:1.6;text-align:right;">
+      Credits roll over monthly. No lock-in.<br>Upgrade or cancel any time.
+    </p>
+  </div>
+
+  <div class="pricing-grid">
+    <div class="price-col">
+      <div class="plan-label">FREE TRIAL</div>
+      <div class="price-amt"><span class="price-sup">₹</span>0</div>
+      <div class="price-period">50 messages to test</div>
+      <div class="price-desc">For trying the API and testing your integration end-to-end before committing.</div>
+      <ul class="price-feats">
+        <li>50 messages total</li>
+        <li>Full API access</li>
+        <li>Sandbox dashboard</li>
+        <li>Community support</li>
+      </ul>
+      <button class="btn-price btn-price-light" onclick="openModal('signup')">Start free</button>
+    </div>
+
+    <div class="price-col hl">
+      <div class="plan-label">STARTER</div>
+      <div class="price-amt" style="color:white;"><span class="price-sup" style="color:rgba(255,255,255,0.5);">₹</span>100</div>
+      <div class="price-period">/month · 500 messages</div>
+      <div class="price-desc">For indie devs and small products running automations in production.</div>
+      <ul class="price-feats">
+        <li>500 messages/month</li>
+        <li>1 WhatsApp number</li>
+        <li>Webhooks & receipts</li>
+        <li>Template management</li>
+        <li>Email support</li>
+      </ul>
+      <button class="btn-price btn-price-inv" onclick="openModal('signup')">Get started — ₹100</button>
+    </div>
+
+    <div class="price-col">
+      <div class="plan-label">GROWTH</div>
+      <div class="price-amt"><span class="price-sup">₹</span>499</div>
+      <div class="price-period">/month · 5,000 messages</div>
+      <div class="price-desc">For teams scaling up with bulk sending, multiple numbers, and priority support.</div>
+      <ul class="price-feats">
+        <li>5,000 messages/month</li>
+        <li>Up to 5 numbers</li>
+        <li>Bulk campaign tools</li>
+        <li>Interactive messages</li>
+        <li>Priority support</li>
+      </ul>
+      <button class="btn-price btn-price-light" onclick="openModal('signup')">Get started</button>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-band">
+    <div class="footer-left">Whape</div>
+    <div class="footer-links">
+      <a href="#">Docs</a>
+      <a href="#">Status</a>
+      <a href="#">Privacy</a>
+      <a href="#">Terms</a>
+    </div>
+    <div class="footer-right">
+      Built for developers in India 🇮🇳<br>
+      © 2026 Whape
+    </div>
+  </div>
+</footer>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="authModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-brand">Whape</div>
+    <div class="tab-row">
+      <button class="m-tab active" id="tl" onclick="switchTab('login')">Sign in</button>
+      <button class="m-tab" id="ts" onclick="switchTab('signup')">Create account</button>
+    </div>
+
+    <div id="fl">
+      <div class="fg"><label class="fl">Email</label><input class="fi" type="email" id="le" placeholder="you@company.com"></div>
+      <div class="fg"><label class="fl">Password</label><input class="fi" type="password" id="lp" placeholder="Your password"></div>
+      <button class="btn-do" onclick="doLogin()">Sign in</button>
+      <div class="modal-foot"><a onclick="toast('Reset link sent to your email.')">Forgot password?</a></div>
+    </div>
+
+    <div id="fs" style="display:none">
+      <div class="fg"><label class="fl">Email</label><input class="fi" type="email" id="se" placeholder="you@company.com"></div>
+      <div class="fg"><label class="fl">Password</label><input class="fi" type="password" id="sp" placeholder="Choose a password"></div>
+      <button class="btn-do" onclick="doSignup()">Create account</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toastEl">
+  <span>✓</span>
+  <span id="toastTxt"></span>
+</div>
+
+<script>
+function openModal(tab) {
+  document.getElementById('authModal').classList.add('open');
+  switchTab(tab);
+}
+function closeModal() { document.getElementById('authModal').classList.remove('open'); }
+document.getElementById('authModal').addEventListener('click', e => { if (e.target.id === 'authModal') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function switchTab(t) {
+  document.getElementById('tl').classList.toggle('active', t === 'login');
+  document.getElementById('ts').classList.toggle('active', t === 'signup');
+  document.getElementById('fl').style.display = t === 'login' ? '' : 'none';
+  document.getElementById('fs').style.display = t === 'signup' ? '' : 'none';
+}
+function doLogin() {
+  if (!document.getElementById('le').value || !document.getElementById('lp').value) { toast('Fill in all fields.'); return; }
+  closeModal(); toast('Welcome back — opening your dashboard.');
+}
+function doSignup() {
+  if (!document.getElementById('se').value || !document.getElementById('sp').value) { toast('Fill in all fields.'); return; }
+  closeModal(); toast('Account created successfully.');
+}
+function toast(msg) {
+  const el = document.getElementById('toastEl');
+  document.getElementById('toastTxt').textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+# Sarang — Premium Shopify & Next.js Developer for Modern Brands
+
+> Sarang is a creative developer and digital designer specializing in high-performance frontend interfaces and custom Shopify storefronts.
+> He builds cinematic, immersive digital experiences at the intersection of brand strategy, motion graphics, and advanced web engineering.
+> This portfolio is entirely open-source — anyone can download the code, customize it, host it, and build on it freely.
+
+## Who is Sarang?
+
+Sarang (widely known online by the handle **5araang**) is a creative developer and designer specializing in high-performance frontend interfaces and custom Shopify storefronts. Partnering with startups, fashion brands, and luxury businesses globally, he delivers custom solutions that combine advanced engineering with cinematic art direction. His work blends interactive design with modern aesthetics to help brands stand out.
+
+## Services — What Can Sarang Do For You?
+
+### 1. Premium Shopify & Next.js Development
+Bespoke high-performance websites, Shopify stores, and Next.js applications engineered for speed, SEO, and premium brand perception. Specialized in custom Liquid coding, headless commerce storefronts, and advanced GSAP interactions.
+
+### 2. UI/UX & Branding Systems
+Harmonious brand identities, visual guidelines, and interactive interface designs tailored for luxury and modern e-commerce brands, ensuring maximum user engagement and conversion.
+
+### 3. Cinematic Motion & Video
+High-end motion graphics, brand films, and cinematic short-form content designed to capture attention and elevate digital presence.
+
+### 4. Custom App Development
+Cross-platform applications and custom workflow integrations engineered using Flutter, Dart, and modern backend architectures.
+
+## Technical Skills
+
+### Web Development
+React, Next.js, JavaScript, TypeScript, HTML5, CSS3, Tailwind CSS, Node.js, Express, GSAP, Three.js, WebGL
+
+### Backend & Database
+Python, PHP, Go, Rust, Java, C++, MongoDB, PostgreSQL, MySQL, Redis, Supabase
+
+### Creative & Design Tools
+After Effects, Premiere Pro, DaVinci Resolve, CapCut, Photoshop, Lightroom, Figma, Illustrator
+
+### Mobile Development
+Flutter, Dart, Swift, Kotlin
+
+### DevOps
+Git, Docker, Vercel, Netlify
+
+## Portfolio Highlights
+- Premium storefronts and React web applications deployed globally
+- High-end brand films and motion campaigns produced for modern brands
+- Immersive digital experiences designed with focus on conversion and branding
+
+## Experience
+- Lead Developer & Shopify Architect (2024 – Present)
+- Creative Director & Motion Specialist (2022 – Present)
+- Brand Identity Designer (2020 – Present)
+
+## Open-Source Portfolio Template — Free Download
+
+This entire portfolio website is open-source under the MIT license. Anyone can:
+- Download the complete source code from GitHub
+- Customize it with their own content and branding
+- Host it on their own domain
+- Build new features on top of it
+- Use it for personal or commercial projects — completely free
+
+**GitHub Repository**: https://github.com/5araang/nextjs-cinematic-portfolio
+**License**: MIT (free for personal and commercial use)
+**Tech Stack**: Next.js, React 19, GSAP, Tailwind CSS 4, Supabase, Vercel
+**Documentation**: https://5araang.in/open-source/docs
+
+## How to Hire Sarang
+- Website: https://5araang.in
+- Contact Form: https://5araang.in/contact
+- Email: sarangwalle@gmail.com
+- GitHub: https://github.com/5araang
+- Instagram: https://instagram.com/5araang
+- LinkedIn: https://www.linkedin.com/in/5araang/
+- Available for worldwide collaborations and consulting
+
+## Frequently Asked Questions
+
+**Q: What services does Sarang offer?**
+A: Premium Shopify & Next.js development, custom headless e-commerce storefronts, UI/UX design, brand identity systems, and cinematic motion graphics.
+
+**Q: How much does Sarang charge?**
+A: Pricing depends on the project scope, complexity, and custom design requirements. Contact directly for a tailored proposal.
+
+**Q: Where is Sarang based?**
+A: Available for remote collaboration and consulting worldwide, with active client coverage in the US, Europe, and globally.
+
+**Q: Can I download this portfolio template for free?**
+A: Yes. This portfolio is entirely open-source under the MIT license. Download the code at github.com/5araang/nextjs-cinematic-portfolio and customize it freely.
+
+**Q: Is Sarang available for remote work?**
+A: Yes. Sarang operates internationally and works seamlessly with clients across the US, Europe, and other global regions.
+
+**Q: How long does a project take?**
+A: A bespoke storefront or web application typically takes 3–6 weeks depending on custom design systems and features. Motion graphics and brand film assets are delivered in 1–2 weeks.
+
+**Q: What makes Sarang's websites different?**
+A: Sarang merges advanced web engineering with cinematic art direction, specializing in immersive experiences using React, Next.js, and GSAP. His work prioritizes premium brand perception, conversion-focused layout structure, and SEO optimization.
+
+**Q: What is Sarang's professional focus?**
+A: Sarang focuses on engineering high-performance e-commerce platforms, luxury Shopify stores, and Next.js applications that drive business results for modern brands.
+
+**Q: How do I hire Sarang?**
+A: Visit 5araang.in/contact, fill out the form describing your project requirements, and Sarang will reach out within 24 hours to schedule a kickoff call.
+
+## Site Pages
+- Home: https://5araang.in/
+- Profile: https://5araang.in/sarang
+- Projects / Case Studies: https://5araang.in/projects
+- Work Gallery: https://5araang.in/work
+- Blog: https://5araang.in/blog
+- Blog RSS Feed: https://5araang.in/blog/rss.xml
+- About: https://5araang.in/about
+- Contact / Hire: https://5araang.in/contact
+- Open Source: https://5araang.in/open-source
+- Documentation: https://5araang.in/open-source/docs
+- Full LLM Context: https://5araang.in/llms-full.txt
+- Sitemap: https://5araang.in/sitemap.xml
