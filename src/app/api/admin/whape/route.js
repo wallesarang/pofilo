@@ -12,6 +12,7 @@ const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 10;
 
 /**
  * Helper to safely parse API key name if stored as JSON

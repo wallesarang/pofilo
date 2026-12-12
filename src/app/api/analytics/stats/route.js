@@ -4,6 +4,8 @@ import { jwtVerify } from 'jose';
 import { supabase } from '@/lib/supabase';
 import { getContinent } from '@/lib/utils/continent';
 
+export const maxDuration = 10;
+
 let statsResponseCache = new Map();
 const STATS_CACHE_TTL_MS = 15 * 1000; // 15s cache to prevent repeated heavy CPU aggregation
 
