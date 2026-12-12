@@ -29,12 +29,15 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Sibling Projects in Backup Folder (keep portfolio repo clean)
-dynamic-qr-code/
-dynamic-qr-code-dev/
-Nextjs-cinematic-portfolio-main/
-tharoo/
-whatsapp/
+# Runtime Sessions & Local Databases (never commit live WhatsApp auth or local DBs)
+wa_session/
+wa_pool/
+whatsapp/server/sessions/
+whatsapp/server/local_db.json
+*.db
+*.db-shm
+*.db-wal
+.kotlin/
 
 # Binaries, Archives & Logs
 *.apk

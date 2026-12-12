@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>THAROO — Local Marketplace for Reusable Goods &amp; Materials</title>
+    <meta
+      name="description"
+      content="Buy, sell, exchange, or give away reusable materials, surplus stock, and everyday goods near you on THAROO (tharoo.shop)."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://tharoo.shop/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="THAROO" />
+    <meta property="og:title" content="THAROO — Give Things a Second Life" />
+    <meta
+      property="og:description"
+      content="Discover useful materials nearby, sell what you do not need, and negotiate directly on THAROO."
+    />
+    <meta property="og:url" content="https://tharoo.shop/" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="THAROO — Give Things a Second Life" />
+    <meta
+      name="twitter:description"
+      content="Buy, sell, exchange, or give away reusable materials and everyday goods near you."
+    />
+
+    <meta name="theme-color" content="#1B4332" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "THAROO",
+        "url": "https://tharoo.shop",
+        "description": "Local marketplace to buy, sell, exchange, or give away reusable goods and surplus materials.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://tharoo.shop/explore?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F7F8F5] text-[#1C2420] antialiased selection:bg-[#1B4332] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

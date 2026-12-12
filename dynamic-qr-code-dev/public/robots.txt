@@ -1,0 +1,98 @@
+# ============================================================================
+# QRWALLA.in — Search Engine, AEO & GEO (AI Answer Engine) Crawler Rules
+# Official Domain: https://qrwalla.in
+# ============================================================================
+
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /sitemap.xml
+Allow: /ads.txt
+Disallow: /r/
+Disallow: /open
+Disallow: /*/dashboard
+Disallow: /*/dasbord
+
+# Google AdSense Ad Crawler
+User-agent: Mediapartners-Google
+Allow: /
+Disallow: /r/
+Disallow: /*/dashboard
+
+# Google Search & Google AI Overviews / Gemini
+User-agent: Googlebot
+Allow: /
+Disallow: /r/
+Disallow: /*/dashboard
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+
+# Bing Search & Microsoft Copilot
+User-agent: Bingbot
+Allow: /
+Disallow: /r/
+Disallow: /*/dashboard
+
+# OpenAI / ChatGPT Search & GPTBot (GEO / AEO)
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+# Perplexity AI Search
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+# Anthropic / Claude AI
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /llms.txt
+Disallow: /r/
+
+# Apple Intelligence & Siri
+User-agent: Applebot
+Allow: /
+Disallow: /r/
+
+User-agent: Applebot-Extended
+Allow: /
+Allow: /llms.txt
+
+# Meta AI & Social Previews
+User-agent: Meta-ExternalAgent
+Allow: /
+Allow: /llms.txt
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+Sitemap: https://www.qrwalla.in/sitemap.xml
+Host: https://www.qrwalla.in

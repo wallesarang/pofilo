@@ -1,0 +1,27 @@
+# Robots.txt for Whape WhatsApp Gateway (Free WhatsApp API)
+User-agent: *
+Allow: /
+Allow: /docs
+Allow: /blog
+Allow: /pricing
+Disallow: /api/
+Disallow: /admin
+
+# AI Search & Answer Engine Optimization (AEO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://whape.5araang.in/sitemap.xml
+Sitemap: https://wapi.5araang.in/sitemap.xml

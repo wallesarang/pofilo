@@ -1,0 +1,15 @@
+name: whape
+description: Official Flutter & Dart SDK for the Whape WhatsApp Developer API Gateway with Anti-Ban Protection.
+version: 1.0.0
+homepage: https://whape.5araang.in
+repository: https://github.com/psarang098-ship-it/whape-flutter
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  http: ^1.2.0
+
+dev_dependencies:
+  test: ^1.24.0
+  lints: ^3.0.0

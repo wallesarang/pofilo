@@ -1,0 +1,31 @@
+/**
+ * QRWALLA Public Design System Tokens
+ * Palette:
+ *   Primary Accent : #08CB00 | rgb(8, 203, 0)
+ *   Moss / Border  : #253900 | rgb(37, 57, 0)
+ *   Pitch Black    : #000000 | rgb(0, 0, 0)
+ *   Crisp Text     : #EEEEEE | rgb(238, 238, 238)
+ *
+ * Typography:
+ *   Font: Inter (weights: 400 regular, 500 medium, 600 semibold - no heavy bold)
+ *   Editorial Accent: Playfair Display Italic
+ */
+
+:root {
+  --color-accent: #08CB00;
+  --color-accent-rgb: 8, 203, 0;
+  --color-moss: #253900;
+  --color-moss-rgb: 37, 57, 0;
+  --color-black: #000000;
+  --color-black-rgb: 0, 0, 0;
+  --color-white: #EEEEEE;
+  --color-white-rgb: 238, 238, 238;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-editorial: 'Playfair Display', Georgia, serif;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+}
+

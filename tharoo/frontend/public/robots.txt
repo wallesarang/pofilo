@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /messages
+Disallow: /profile
+Disallow: /settings
+
+Sitemap: https://tharoo.shop/sitemap.xml

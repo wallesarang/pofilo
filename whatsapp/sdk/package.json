@@ -1,0 +1,37 @@
+{
+  "name": "whape-sdk",
+  "version": "1.1.0",
+  "description": "Official JavaScript/TypeScript SDK for Whape with Anti-Ban Queue, Broadcast, and Channels",
+  "main": "index.js",
+  "module": "index.mjs",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs",
+      "require": "./index.js"
+    }
+  },
+  "keywords": [
+    "whatsapp",
+    "api",
+    "whatsapp-api",
+    "otp",
+    "messaging",
+    "sms",
+    "wapi",
+    "alerts",
+    "anti-ban",
+    "broadcast",
+    "whatsapp-channel",
+    "queue"
+  ],
+  "author": "Wapi",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node test.js"
+  }
+}

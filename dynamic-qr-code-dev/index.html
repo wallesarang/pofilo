@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <meta name="color-scheme" content="dark" />
+
+  <!-- 0. Zero-UI & Zero-CSS Direct Execution Script (< 0.05ms) -->
+  <script>
+    (function () {
+      try {
+        // Instant canonical redirect: qrwalla.in -> www.qrwalla.in (preserves path, query & hash)
+        if (window.location.hostname === 'qrwalla.in') {
+          window.location.replace(
+            'https://www.qrwalla.in' +
+            window.location.pathname +
+            window.location.search +
+            window.location.hash
+          );
+          return;
+        }
+
+        var path = window.location.pathname;
+        var search = window.location.search;
+
+        // Never request or load ads on direct redirect routes or App Opener links
+        if (path.indexOf('/r/') === 0 || path.indexOf('/open') === 0) {
+          try {
+            window.adsbygoogle = window.adsbygoogle || [];
+            window.adsbygoogle.pauseAdRequests = 1;
+          } catch (e) { }
+        }
+
+        // Never request or load ads on direct redirect routes or App Opener links
+        if (path.indexOf('/r/') === 0 || path.indexOf('/open') === 0) {
+          try {
+            window.adsbygoogle = window.adsbygoogle || [];
+            window.adsbygoogle.pauseAdRequests = 1;
+          } catch (e) {}
+        }
+
+        // Ultra-Fast App Opener Direct Launcher (< 0.05ms) with ZERO UI when direct=1
+        if (path === '/open' || path.indexOf('/open') === 0) {
+          var sp = new URLSearchParams(search);
+          var targetUrl = sp.get('url');
+          var appParam = sp.get('app');
+          var isDirect = sp.get('direct') === '1' || sp.get('direct') === 'true' || sp.get('direct') === 'yes';
+
+          if (targetUrl && isDirect) {
+            if (document.documentElement) {
+              document.documentElement.style.display = 'none';
+            }
+            var clean = decodeURIComponent(targetUrl).trim();
+            if (!/^https?:\/\//i.test(clean) && !clean.startsWith('intent://') && !clean.startsWith('tg://')) {
+              clean = 'https://' + clean;
+            }
+
+Page with redirect
+These pages aren't indexed or served on Google
+First detected: 07/11/2026
+Finished fixing?
+Affected pages
+2
+16/08/2026
+27/08/2026
+07/09/2026
+18/09/2026
+29/09/2026
+10/10/2026
+21/10/2026
+01/11/2026
+3
+2
+1
+0
+Examples
+
+URL	Last crawled
+https://qrwalla.in/
+11 Nov 2026
+http://www.qrwalla.in/
+3 Nov 2026
+Rows per page:
+1-2 of 2
+Page with redirect
+These pages aren't indexed or served on Google
+First detected: 07/11/2026
+Finished fixing?
+Affected pages
+2
+16/08/2026
+27/08/2026
+07/09/2026
+18/09/2026
+29/09/2026
+10/10/2026
+21/10/2026
+01/11/2026
+3
+2
+1
+0
+Examples
+
+URL	Last crawled
+https://qrwalla.in/
+11 Nov 2026
+http://www.qrwalla.in/
+3 Nov 2026
+Rows per page:
+1-2 of 2
+
+        document.documentElement.style.backgroundColor = '#0A0A0A';
+        document.documentElement.style.colorScheme = 'dark';
+      } catch (e) { }
+    })();
+  </script>
+
+  <!-- Instant Zero-Delay Redirect Hook (< 0.05ms) with Scan Attribution -->
+  <script>
+    (function () {
+      try {
+        var path = window.location.pathname;
+
+        if (path && path.indexOf('/r/') === 0) {
+          var cleanParts = path.replace(/^\/r\//i, '').split('/');
+          var slug = (cleanParts.length > 1 ? cleanParts[1] : cleanParts[0]).toLowerCase();
+          var prefix = cleanParts.length > 1 ? cleanParts[0].toLowerCase() : null;
+          if (prefix === 'em' || prefix === 'email' || prefix === 'ph' || prefix === 'wi' || prefix === 'vc' || prefix === 'tx') {
+            return;
+          }
+          var rawDeleted = localStorage.getItem('DICODE_DELETED_SLUGS');
+          if (rawDeleted) {
+            try {
+              var del = JSON.parse(rawDeleted);
+              if (Array.isArray(del) && del.indexOf(slug) !== -1) {
+                return;
+              }
+            } catch (e) { }
+          }
+          var rawPaused = localStorage.getItem('QRWALLA_PAUSED_SLUGS');
+          if (rawPaused) {
+            try {
+              var paused = JSON.parse(rawPaused);
+              if (Array.isArray(paused) && paused.indexOf(slug) !== -1) {
+                return;
+              }
+            } catch (e) { }
+          }
+          var raw = localStorage.getItem('DICODE_QR_CODES_STORE');
+          if (raw) {
+            var items = JSON.parse(raw);
+            for (var i = 0; i < items.length; i++) {
+              if (items[i].slug === slug) {
+                if (items[i].is_active === false) {
+                  return;
+                }
+                if (items[i].content_type === 'appopener' || (items[i].meta_data && (items[i].meta_data.isAppOpener || items[i].meta_data.appPlatform))) {
+                  return;
+                }
+                var dest = items[i].target_url;
+                if (dest && (dest.indexOf('http://') === 0 || dest.indexOf('https://') === 0)) {
+                  items[i].scan_count = (items[i].scan_count || 0) + 1;
+                  items[i].today_scans = (items[i].today_scans || 0) + 1;
+                  var nowIso = new Date().toISOString();
+                  items[i].updated_at = nowIso;
+                  if (!items[i].analytics) items[i].analytics = { referrers: {}, locations: {}, devices: {}, recentScans: [] };
+                  var ref = document.referrer ? (document.referrer.indexOf('android-app://') === 0 ? 'Mobile App' : document.referrer.split('/')[2] || 'Direct') : 'Camera Scan';
+                  var uaStr = navigator.userAgent || 'Unknown';
+                  var devType = /iPad|Tablet|PlayBook|Silk|Kindle/i.test(uaStr) || (/Android/i.test(uaStr) && !/Mobile/i.test(uaStr))
+                    ? 'Tablet'
+                    : (/Mobi|iPhone|iPod|Android/i.test(uaStr) ? 'Mobile' : 'Desktop');
+                  var cachedGeoLabel = null;
+                  try {
+                    var cachedGeoObj = JSON.parse(localStorage.getItem('QRWALLA_SCAN_GEO_V1') || 'null');
+                    if (cachedGeoObj && cachedGeoObj.label) cachedGeoLabel = cachedGeoObj.label;
+                  } catch (e) { }
+
+                  items[i].analytics.referrers[ref] = (items[i].analytics.referrers[ref] || 0) + 1;
+                  items[i].analytics.devices = items[i].analytics.devices || {};
+                  items[i].analytics.devices[devType] = (items[i].analytics.devices[devType] || 0) + 1;
+                  if (cachedGeoLabel) {
+                    items[i].analytics.locations = items[i].analytics.locations || {};
+                    items[i].analytics.locations[cachedGeoLabel] = (items[i].analytics.locations[cachedGeoLabel] || 0) + 1;
+                  }
+                  items[i].analytics.recentScans = [{ timestamp: nowIso, referrer: ref, device: devType, location: cachedGeoLabel }].concat(items[i].analytics.recentScans || []).slice(0, 50);
+                  localStorage.setItem('DICODE_QR_CODES_STORE', JSON.stringify(items));
+
+                  try {
+                    var sbUrl = localStorage.getItem("DYNAMIC_QR_SUPABASE_URL") || "https://nxkdzpjoniidfjigiidf.supabase.co";
+                    var sbKey = localStorage.getItem("DYNAMIC_QR_SUPABASE_KEY") || "sb_publishable_i343ywFkshiGPvmVpgmFqA_om7i2f77";
+                    if (sbUrl && sbKey && sbUrl.indexOf("http") === 0) {
+                      var scanRow = {
+                        slug: slug,
+                        qr_id: items[i].id || null,
+                        referer: ref,
+                        user_agent: uaStr,
+                        device: devType,
+                        scanned_at: nowIso
+                      };
+                      if (cachedGeoLabel) scanRow.location = cachedGeoLabel;
+                      fetch(sbUrl.replace(/\/$/, '') + "/rest/v1/qr_scans", {
+                        method: "POST",
+                        headers: {
+                          "apikey": sbKey,
+                          "Authorization": "Bearer " + sbKey,
+                          "Content-Type": "application/json",
+                          "Prefer": "return=minimal"
+                        },
+                        body: JSON.stringify(scanRow),
+                        keepalive: true
+                      });
+                    }
+                  } catch (e) { }
+
+                  if (dest.indexOf('http://') === 0 || dest.indexOf('https://') === 0) {
+                    window.location.replace(dest);
+                    break;
+                  }
+                  return;
+                }
+              }
+            }
+          }
+        }
+      } catch (e) { }
+    })();
+  </script>
+
+  <!-- ========================================================================
+       PRIMARY SEO, AEO (Answer Engine) & GEO (Generative Engine) META TAGS
+       ======================================================================== -->
+  <title>QRWALLA — 100% Free QR Code Generator That Never Expires (No Sign-Up) | www.qrwalla.in</title>
+  <meta name="title" content="QRWALLA — 100% Free QR Code Generator That Never Expires (No Sign-Up) | www.qrwalla.in" />
+  <meta name="description"
+    content="Create 100% free, non-expiring QR codes and Smart App Opener deep links on QRWALLA.in. Free for commercial usage with custom logos, colors, frames, High-Res 2048px PNG & Vector SVG downloads. No watermarks, no sign-up required, unlimited scans forever." />
+  <meta name="keywords"
+    content="create 100% free qr code, free qr code generator, qr code generator that never expires, free qr code generator no sign up, free static qr code generator, best free qr code generator, create 100% free qr code online, custom qr code with logo, QRWALLA, qrwalla.in, free vector SVG QR code, WhatsApp QR code generator, vCard QR code generator, app opener link generator, free commercial qr code" />
+  <meta name="author" content="QRWALLA (qrwalla.in)" />
+  <meta name="publisher" content="QRWALLA" />
+  <meta name="application-name" content="QRWALLA" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+
+  <!-- GEO / Regional & Language Targeting (Global + India / US / UK / UAE) -->
+  <meta name="geo.region" content="IN" />
+  <meta name="geo.placename" content="India" />
+  <meta name="language" content="English" />
+  <meta name="distribution" content="global" />
+  <meta name="rating" content="general" />
+
+  <!-- Canonical & AI / LLM Discovery Links -->
+  <link rel="canonical" href="https://www.qrwalla.in/" />
+  <script>
+    (function () {
+      try {
+        var path = window.location.pathname || '/';
+        var cleanPath = (path === '/' ? '/' : path.replace(/\/+$/, ''));
+        var fullCanonical = 'https://www.qrwalla.in' + cleanPath;
+        var canEl = document.querySelector("link[rel='canonical']");
+        if (canEl) {
+          canEl.setAttribute('href', fullCanonical);
+        }
+      } catch (e) { }
+    })();
+  </script>
+  <link rel="alternate" hreflang="en" href="https://www.qrwalla.in/" />
+  <link rel="alternate" hreflang="x-default" href="https://www.qrwalla.in/" />
+  <link rel="alternate" type="text/plain" href="https://www.qrwalla.in/llms.txt"
+    title="LLM & AI Answer Engine Documentation" />
+  <link rel="sitemap" type="application/xml" href="https://www.qrwalla.in/sitemap.xml" title="Sitemap" />
+
+  <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="en_IN" />
+  <meta property="og:locale:alternate" content="en_GB" />
+  <meta property="og:url" content="https://www.qrwalla.in/" />
+  <meta property="og:site_name" content="QRWALLA" />
+  <meta property="og:title" content="QRWALLA — Free Custom QR Code Generator & Smart App Opener" />
+  <meta property="og:description"
+    content="QR codes. Made simple. Create 100% free custom QR codes and instant App Opener deep links. Export high-res PNG & Vector SVG with no watermarks and no expiration." />
+  <meta property="og:image" content="https://www.qrwalla.in/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="QRWALLA — Free Static & Dynamic QR Code Studio" />
+
+  <!-- Twitter / X Cards -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:url" content="https://www.qrwalla.in/" />
+  <meta name="twitter:title" content="QRWALLA — Free Custom QR Code Generator & Smart App Opener" />
+  <meta name="twitter:description"
+    content="Create free custom QR codes & direct App Opener links on qrwalla.in. No watermarks, no login required, and no expiration." />
+  <meta name="twitter:image" content="https://www.qrwalla.in/og-preview.png" />
+
+  <!-- ========================================================================
+       STRUCTURED DATA (JSON-LD @graph) FOR GOOGLE, BING, CHATGPT, PERPLEXITY & GEMINI
+       ======================================================================== -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://www.qrwalla.in/#organization",
+        "name": "QRWALLA",
+        "alternateName": ["QRWALLA.in", "QR Walla"],
+        "url": "https://www.qrwalla.in/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://www.qrwalla.in/favicon.svg"
+        },
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "email": "support@qrwalla.in",
+          "contactType": "customer support",
+          "availableLanguage": ["English", "Hindi"]
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://www.qrwalla.in/#website",
+        "url": "https://www.qrwalla.in/",
+        "name": "QRWALLA — Free QR Code Generator & Smart App Opener",
+        "publisher": { "@id": "https://www.qrwalla.in/#organization" },
+        "inLanguage": "en"
+      },
+      {
+        "@type": ["WebApplication", "SoftwareApplication"],
+        "@id": "https://www.qrwalla.in/#app",
+        "name": "QRWALLA Studio",
+        "url": "https://www.qrwalla.in/",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "DesignApplication",
+        "operatingSystem": "All",
+        "browserRequirements": "Requires JavaScript and HTML5 Canvas",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock"
+        },
+        "featureList": [
+          "100% Free Static QR Code Generator with zero login required",
+          "Website URL, WhatsApp, Email, Social Media, and Contact (vCard) QR codes",
+          "Smart App Opener deep links for YouTube, Instagram, Spotify, LinkedIn, X, Telegram, WhatsApp, and Snapchat",
+          "Custom QR patterns (Square, Dots, Rounded, Classy, Diamond), corner eyes, frames, brand colors, and center logo upload",
+          "High-resolution PNG (up to 2048px) and print-ready Vector SVG export",
+          "Zero advertisements and zero expiration on generated QR codes"
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://qrwalla.in/#howto",
+        "name": "How to Create a Free Custom QR Code on QRWALLA",
+        "description": "Generate and download a high-resolution custom QR code in 3 simple steps with no account required.",
+        "totalTime": "PT30S",
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Select QR Content Type",
+            "text": "Choose Static QR or App Opener, then pick Website URL, WhatsApp, Email, Social Profile, or Contact Card (vCard)."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Enter Destination & Customize Design",
+            "text": "Paste your link or contact details, and optionally customize colors, dot patterns, corner eyes, frames, and center logo."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Download High-Res PNG or Vector SVG",
+            "text": "Click Create & Download PNG (up to 2048px) or export a print-ready Vector SVG file immediately for free."
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://www.qrwalla.in/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is there a 100% free QR code generator that never expires?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. QRWALLA (www.qrwalla.in) is a 100% free QR code generator. Static QR codes created on QRWALLA encode your destination link, WhatsApp chat, or vCard directly into the QR pattern—meaning they never expire, have unlimited scans, and work forever without any subscription."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How to create a truly free QR code with no sign-up?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Open www.qrwalla.in, select your content type (Website URL, WhatsApp, Email, Social Profile, or Contact vCard), customize your colors, pattern, frame, or logo, and click Download Free QR Code (PNG) or Vector SVG. No account, email, or sign-up is required."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are QRWALLA QR codes free for commercial use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. All generated QR codes on QRWALLA are 100% free for both personal and commercial use. You can print them on product packaging, restaurant menus, business cards, flyers, retail signage, and billboards with zero royalties or scan limits."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between static and dynamic QR codes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A static QR code permanently locks your destination URL or data into the pattern so it never expires and needs no server. A dynamic QR code routes through a short redirect link so you can change the destination URL after printing and track scan analytics."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the QRWALLA App Opener?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "QRWALLA App Opener creates smart deep links that bypass in-app browsers (like Instagram or TikTok WebViews) and open links directly inside native mobile apps such as YouTube, Instagram, Spotify, LinkedIn, Telegram, and WhatsApp."
+            }
+          }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://www.qrwalla.in/#webpage",
+        "url": "https://www.qrwalla.in/",
+        "name": "QRWALLA — Free QR Code Generator & Smart App Opener",
+        "isPartOf": { "@id": "https://www.qrwalla.in/#website" },
+        "about": { "@id": "https://www.qrwalla.in/#app" },
+        "speakable": {
+          "@type": "SpeakableSpecification",
+          "cssSelector": ["h1", "h2", ".hero-container p"]
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Favicon & Fonts -->
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23000000' stroke='%23253900' stroke-width='2'/><rect x='6' y='6' width='8' height='8' rx='1.5' fill='%23EEEEEE'/><rect x='8' y='8' width='4' height='4' rx='0.5' fill='%2308CB00'/><rect x='18' y='6' width='8' height='8' rx='1.5' fill='%23EEEEEE'/><rect x='20' y='8' width='4' height='4' rx='0.5' fill='%23000000'/><rect x='6' y='18' width='8' height='8' rx='1.5' fill='%23EEEEEE'/><rect x='8' y='20' width='4' height='4' rx='0.5' fill='%23000000'/><rect x='18' y='18' width='4' height='4' rx='1' fill='%2308CB00'/><rect x='22' y='22' width='4' height='4' rx='1' fill='%23EEEEEE'/></svg>" />
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@1,500;1,600&display=swap"
+    rel="stylesheet">
+
+  <!-- ========================================================================
+       GOOGLE ADSENSE VERIFICATION & SCRIPT (Meta Tag & Code Snippet)
+       ======================================================================== -->
+  <meta name="google-adsense-account" content="ca-pub-8105209068746935" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8105209068746935"
+    crossorigin="anonymous"></script>
+</head>
+
+<body>
+  <div id="root">
+    <div style="max-width:1120px;margin:0 auto;padding:32px 20px;color:#EEEEEE;font-family:'Inter',sans-serif;">
+      <header style="display:flex;justify-content:space-between;align-items:center;padding-bottom:20px;border-bottom:1px solid #222;margin-bottom:32px;flex-wrap:wrap;gap:12px;">
+        <a href="/" style="font-size:20px;font-weight:700;color:#FFF;text-decoration:none;">QRWALLA<span style="color:#08CB00">.in</span></a>
+        <nav aria-label="Main Navigation" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+          <a href="/static-qr-code-generator" style="color:#CCC;">Static QR</a>
+          <a href="/dynamic-qr-code-generator" style="color:#CCC;">Dynamic QR</a>
+          <a href="/app-opener" style="color:#CCC;">App Opener</a>
+          <a href="/whatsapp-qr-code-generator" style="color:#CCC;">WhatsApp QR</a>
+          <a href="/vcard-qr-code-generator" style="color:#CCC;">vCard QR</a>
+          <a href="/wifi-qr-code-generator" style="color:#CCC;">Wi-Fi QR</a>
+          <a href="/blog" style="color:#08CB00;font-weight:600;">Guides &amp; Blog</a>
+          <a href="/about" style="color:#CCC;">About</a>
+          <a href="/contact" style="color:#CCC;">Contact</a>
+        </nav>
+      </header>
+      <main>
+        <h1 style="font-size:32px;color:#FFF;margin-bottom:12px;">Create 100% Free QR Codes Online That Never Expire (No Sign-Up Required)</h1>
+        <p style="font-size:16px;color:#BDBDBD;line-height:1.7;margin-bottom:28px;">
+          QRWALLA (www.qrwalla.in) is a free online QR code generator studio for creating custom Static QR codes, editable Dynamic QR codes, and Smart App Opener deep links. Export high-resolution 2048px PNG and print-ready Vector SVG files with custom colors, corner eyes, frames, and brand logos—100% free for commercial use with unlimited scans forever.
+        </p>
+
+        <section style="margin-bottom:32px;">
+          <h2 style="font-size:22px;color:#FFF;margin-bottom:12px;">Supported QR Code Formats &amp; Dedicated Tools</h2>
+          <ul style="line-height:1.8;color:#CCC;">
+            <li><a href="/static-qr-code-generator" style="color:#08CB00;">Static Website &amp; URL QR Code Generator</a> — Permanent, offline-ready ISO/IEC 18004 QR codes stored directly in the matrix.</li>
+            <li><a href="/dynamic-qr-code-generator" style="color:#08CB00;">Dynamic QR Code Generator</a> — Edit destination URLs anytime after printing and track real-time scan analytics.</li>
+            <li><a href="/app-opener" style="color:#08CB00;">Smart App Opener Deep Link Generator</a> — Open YouTube, Instagram, Spotify, LinkedIn, and Telegram directly inside native mobile apps.</li>
+            <li><a href="/whatsapp-qr-code-generator" style="color:#08CB00;">WhatsApp Click-to-Chat QR Code Generator</a> — Start direct customer support and sales chats with pre-filled messages.</li>
+            <li><a href="/vcard-qr-code-generator" style="color:#08CB00;">Digital vCard Business Card QR Generator</a> — Save contact profiles, phone numbers, and job titles straight to iOS &amp; Android Contacts.</li>
+            <li><a href="/wifi-qr-code-generator" style="color:#08CB00;">Wi-Fi Network QR Code Generator</a> — Share WPA/WPA2/WPA3 guest Wi-Fi securely without typing passwords.</li>
+            <li><a href="/email-qr-code-generator" style="color:#08CB00;">Email Inquiry QR Code Generator</a> — Pre-fill recipient email addresses, subject headers, and message templates.</li>
+            <li><a href="/social-qr-code-generator" style="color:#08CB00;">Social Media Profile QR Code Generator</a> — Connect audiences to Instagram, YouTube, LinkedIn, X, and TikTok.</li>
+          </ul>
+        </section>
+
+        <section style="margin-bottom:32px;">
+          <h2 style="font-size:22px;color:#FFF;margin-bottom:12px;">QR Code Engineering Guides, Comparisons &amp; Tutorials</h2>
+          <ul style="line-height:1.8;color:#CCC;">
+            <li><a href="/blog/create-100-percent-free-qr-code-that-never-expires-no-signup" style="color:#08CB00;">How to Create a 100% Free QR Code That Never Expires (No Sign-Up Required)</a></li>
+            <li><a href="/blog/best-free-qr-code-generators-compared-qrwalla-qrcode-monkey-adobe-canva" style="color:#08CB00;">Best Free QR Code Generators Compared: QRWALLA vs. QRCode Monkey, Adobe &amp; Canva</a></li>
+            <li><a href="/blog/static-vs-dynamic-qr-codes" style="color:#08CB00;">Static vs. Dynamic QR Codes: Everything You Need to Know Before Printing</a></li>
+            <li><a href="/blog/how-app-opener-deep-links-boost-conversions" style="color:#08CB00;">How Smart App Opener Deep Links Boost YouTube &amp; Instagram Conversions by 10x</a></li>
+            <li><a href="/blog/free-qr-code-generator-for-commercial-use-packaging-menus" style="color:#08CB00;">Free QR Codes for Commercial Use: Packaging, Restaurant Menus &amp; Business Cards</a></li>
+            <li><a href="/blog/best-practices-qr-code-design" style="color:#08CB00;">5 Golden Rules for QR Code Design: High Contrast, Vector SVG &amp; Scannability</a></li>
+            <li><a href="/blog/whatsapp-qr-code-generator-guide-customer-support-sales" style="color:#08CB00;">How to Create a WhatsApp QR Code with Pre-Filled Messages for Customer Support &amp; Sales</a></li>
+            <li><a href="/blog/digital-vcard-qr-code-business-cards-complete-guide" style="color:#08CB00;">Digital vCard QR Codes for Business Cards: Networking &amp; Contact Sharing Guide</a></li>
+            <li><a href="/blog/wifi-qr-code-generator-share-network-without-passwords" style="color:#08CB00;">Wi-Fi QR Code Generator Guide: Share Guest Wi-Fi Securely Without Typing Passwords</a></li>
+            <li><a href="/blog/qr-code-error-correction-levels-l-m-q-h-explained" style="color:#08CB00;">QR Code Error Correction Levels (L, M, Q, H) &amp; Reed-Solomon Math Explained</a></li>
+          </ul>
+        </section>
+      </main>
+      <footer style="margin-top:48px;padding-top:24px;border-top:1px solid #222;font-size:13px;color:#888;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+        <span>© 2026 QRWALLA.in — Free Commercial QR Code Generator Studio.</span>
+        <span style="display:flex;gap:16px;flex-wrap:wrap;">
+          <a href="/about" style="color:#AAA;">About Us</a>
+          <a href="/contact" style="color:#AAA;">Contact</a>
+          <a href="/privacy" style="color:#AAA;">Privacy Policy</a>
+          <a href="/terms" style="color:#AAA;">Terms of Service</a>
+          <a href="/blog" style="color:#AAA;">Knowledge Hub</a>
+        </span>
+      </footer>
+    </div>
+  </div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
+</html>

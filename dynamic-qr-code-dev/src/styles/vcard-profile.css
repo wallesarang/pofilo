@@ -1,0 +1,899 @@
+/* ==========================================================================
+   VCard Digital Profile & Website Styles
+   Ultra-Clean, Executive Blue & White Card
+   Strictly 'Inter' Typography (Regular 400/500 & Semibold 600)
+   Web NFC Support & Zero Clutter
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+/* Strict Inter Typography Enforcement */
+.vcard-page-wrapper,
+.vcard-page-wrapper *,
+.vcard-page-wrapper button,
+.vcard-page-wrapper input,
+.vcard-page-wrapper a {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+}
+
+.vcard-page-wrapper {
+  min-height: 100vh;
+  width: 100%;
+  position: relative;
+  background-color: #ffffff;
+  background-image: none;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  overflow-x: hidden;
+  padding: 32px 16px 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+/* Ambient Backdrop Glow - Completely Removed (0) */
+.vcard-ambient-glow {
+  display: none !important;
+}
+
+.vcard-ambient-glow-bottom {
+  display: none;
+}
+
+.vcard-container {
+  max-width: 440px;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Minimalist Clean Navbar - No Shadow (0) */
+.vcard-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  box-shadow: none;
+  margin-bottom: 2px;
+}
+
+.vcard-nav-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vcard-status-dot {
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 50%;
+  background-color: #2563eb;
+  animation: vcardBluePulse 2.2s infinite ease-in-out;
+}
+
+@keyframes vcardBluePulse {
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.45;
+    transform: scale(1.15);
+  }
+}
+
+.vcard-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vcard-nav-btn {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  border-radius: 9999px;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vcard-nav-btn:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #2563eb;
+  transform: translateY(-1px);
+}
+
+/* Hero Physical Card - Sleek Obsidian Black with Subtle Digital Matrix Grid */
+.vcard-hero-card {
+  position: relative;
+  background-color: #060911;
+  background-image: 
+    radial-gradient(circle at 50% 30%, rgba(139, 92, 246, 0.16) 0%, rgba(37, 99, 235, 0.08) 35%, transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px, 20px 20px;
+  background-position: 0 0, -1px -1px, -1px -1px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  padding: 22px;
+  text-align: left;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+/* Subtle top gradient accent stripe */
+.vcard-hero-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #3b82f6 0%, #8b5cf6 50%, #60a5fa 100%);
+  opacity: 0.85;
+}
+
+/* Card Top Bar with Share Button */
+.vcard-card-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.vcard-card-brand-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.vcard-card-share-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  border-radius: 9999px;
+  padding: 5px 13px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+.vcard-card-share-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* Card Identity: Left-Aligned Clean Typography */
+.vcard-identity-text {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  margin: 6px 0 16px;
+}
+
+.vcard-name {
+  font-size: 28px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 0 3px;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-align: left;
+  word-break: break-word;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+.vcard-headline {
+  font-size: 14.5px;
+  font-weight: 400;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  color: #93c5fd;
+  margin: 5px 0 0;
+  letter-spacing: -0.01em;
+  text-align: left;
+  word-break: break-word;
+}
+
+.vcard-org-wrapper {
+  margin-top: 8px;
+  text-align: left;
+}
+
+.vcard-org-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #bfdbfe;
+  text-align: left;
+}
+
+/* Primary CTA Row: Tap to Save Contact & Show QR */
+.vcard-card-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.vcard-card-actions-row .vcard-shiny-save-cta {
+  flex: 1;
+  padding: 13px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 14px;
+  min-height: 52px;
+  --shiny-cta-bg: #0f172a;
+  --shiny-cta-bg-subtle: #1e293b;
+  --shiny-cta-highlight: #2563eb;
+  --shiny-cta-highlight-subtle: #60a5fa;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.vcard-card-actions-row .vcard-shiny-save-cta:hover {
+  --shiny-cta-highlight: #3b82f6;
+  --shiny-cta-highlight-subtle: #93c5fd;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.vcard-card-actions-row .vcard-shiny-save-cta.is-saved {
+  --shiny-cta-highlight: #10b981;
+  --shiny-cta-highlight-subtle: #6ee7b7;
+}
+
+.vcard-card-actions-row .vcard-card-qr-shiny-btn {
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  max-width: 52px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --shiny-cta-bg: #0f172a;
+  --shiny-cta-bg-subtle: #1e293b;
+  --shiny-cta-highlight: #2563eb;
+  --shiny-cta-highlight-subtle: #60a5fa;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.vcard-card-actions-row .vcard-card-qr-shiny-btn:hover {
+  --shiny-cta-highlight: #3b82f6;
+  --shiny-cta-highlight-subtle: #93c5fd;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.vcard-card-actions-row .vcard-card-qr-shiny-btn.active {
+  --shiny-cta-highlight: #60a5fa;
+  --shiny-cta-highlight-subtle: #ffffff;
+  --shiny-cta-bg: #1e3a8a;
+}
+
+.vcard-card-actions-row .vcard-card-qr-shiny-btn span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #ffffff;
+}
+
+/* Primary CTA: "Tap to Save Contact" Liquid Metal Button */
+.vcard-save-cta {
+  position: relative;
+  overflow: hidden;
+  margin-top: 20px;
+  width: 100%;
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 15px 22px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+/* Liquid Metal WebGL Shader Canvas */
+.vcard-save-shader-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.vcard-save-shader-container canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  border-radius: 14px !important;
+  opacity: 0.75;
+  mix-blend-mode: screen;
+}
+
+.vcard-save-cta-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* Ripple Waves */
+.vcard-ripple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+  animation: ripple-animation 0.6s ease-out;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+@keyframes ripple-animation {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(5);
+    opacity: 0;
+  }
+}
+
+.vcard-save-cta:hover {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  transform: translateY(-1.5px);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.vcard-save-cta:active {
+  transform: translateY(0.5px) scale(0.99);
+}
+
+.vcard-save-cta.is-saved {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  transform: scale(1.01);
+}
+
+.vcard-save-cta.is-saving {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  opacity: 0.92;
+  cursor: wait;
+}
+
+.vcard-spinner {
+  width: 17px;
+  height: 17px;
+  border: 2.2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: vcardSpin 0.65s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@keyframes vcardSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Quick Action Circle Grid - Clean White with Blue Accents */
+.vcard-quick-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.vcard-action-circle-item {
+  flex: 1;
+  max-width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.vcard-action-btn-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2563eb;
+  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.04);
+  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.vcard-action-circle-item:hover .vcard-action-btn-circle {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+  transform: translateY(-2px);
+}
+
+.vcard-action-circle-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #94a3b8;
+  letter-spacing: -0.01em;
+  transition: color 0.15s ease;
+}
+
+.vcard-action-circle-item:hover .vcard-action-circle-label {
+  color: #60a5fa;
+}
+
+.vcard-action-shiny-btn {
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  max-width: 52px;
+  border-radius: 15px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --shiny-cta-bg: #0f172a;
+  --shiny-cta-bg-subtle: #1e293b;
+  --shiny-cta-highlight: #2563eb;
+  --shiny-cta-highlight-subtle: #60a5fa;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+}
+
+.vcard-action-circle-item:hover .vcard-action-shiny-btn {
+  transform: translateY(-2px) scale(1.02);
+  --shiny-cta-highlight: #3b82f6;
+  --shiny-cta-highlight-subtle: #93c5fd;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.vcard-action-shiny-btn svg {
+  color: #ffffff;
+  display: block;
+}
+
+/* Bento Details Card: Clean White Card with Fine Dividers */
+.vcard-bento-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 22px;
+  padding: 6px 20px;
+  box-shadow: none;
+}
+
+.vcard-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.vcard-info-row:last-child {
+  border-bottom: none;
+}
+
+.vcard-info-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vcard-info-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.vcard-info-texts {
+  min-width: 0;
+  flex: 1;
+}
+
+.vcard-info-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.vcard-info-val {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.vcard-info-val a {
+  color: #0f172a;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.vcard-info-val a:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.vcard-info-val-link {
+  color: #2563eb !important;
+  text-decoration: none;
+  transition: color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.vcard-info-val-link:hover {
+  color: #1d4ed8 !important;
+  text-decoration: underline;
+}
+
+.vcard-info-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+  flex-shrink: 0;
+}
+
+.vcard-copy-btn {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 5px -1px rgba(0, 0, 0, 0.35), inset 0 1px 0.5px rgba(255, 255, 255, 0.18);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.vcard-copy-btn:hover {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.28);
+}
+
+.vcard-copy-btn:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.vcard-copy-btn.copied {
+  background: linear-gradient(180deg, #1e3a8a 0%, #172554 100%);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+/* QR Code Modal Box */
+.vcard-qr-box {
+  background: #060911;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: none;
+}
+
+.vcard-qr-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0 0 3px;
+  letter-spacing: -0.01em;
+}
+
+.vcard-qr-desc {
+  font-size: 12.5px;
+  color: #94a3b8;
+  margin: 0 0 14px;
+}
+
+.vcard-qr-canvas-holder {
+  background: #ffffff;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  display: inline-block;
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  margin-bottom: 12px;
+}
+
+/* Toast Notification - Royal Blue Pill */
+.vcard-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1d4ed8;
+  color: #ffffff;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 12px 28px -4px rgba(29, 78, 216, 0.45);
+  z-index: 999;
+  animation: vcardToastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes vcardToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Minimalist Footer */
+.vcard-footer {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 11.5px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.vcard-footer a {
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.vcard-footer a:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+/* Mobile Adaptation - Precision iPhone & Android Proportions */
+@media (max-width: 480px) {
+  .vcard-page-wrapper {
+    padding: 16px 14px 48px;
+  }
+
+  .vcard-container {
+    gap: 14px;
+    max-width: 100%;
+  }
+
+  .vcard-navbar {
+    padding: 7px 14px;
+    border-radius: 10px;
+  }
+
+  .vcard-hero-card {
+    padding: 22px 18px 20px;
+    border-radius: 12px;
+  }
+
+  .vcard-avatar-wrapper {
+    width: 76px;
+    height: 76px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+  }
+
+  .vcard-avatar {
+    font-size: 26px;
+    border-radius: 10px;
+  }
+
+  .vcard-identity-text {
+    margin: 8px 0 18px;
+  }
+
+  .vcard-name {
+    font-size: 25px;
+    font-weight: 700;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    letter-spacing: -0.03em;
+    line-height: 1.22;
+    margin-bottom: 4px;
+    color: #0f172a;
+  }
+
+  .vcard-headline {
+    font-size: 14px;
+    font-weight: 400;
+    margin-bottom: 8px;
+  }
+
+  .vcard-org-tag {
+    font-size: 11.5px;
+    padding: 4px 11px;
+    border-radius: 6px;
+  }
+
+  /* Primary CTA Row Sizing on Phone - Crisp Reduced Curves */
+  .vcard-card-actions-row {
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .vcard-card-actions-row .vcard-shiny-save-cta {
+    min-height: 48px;
+    height: 48px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 9px;
+  }
+
+  .vcard-card-actions-row .vcard-card-qr-shiny-btn {
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+    max-width: 48px;
+    border-radius: 9px;
+  }
+
+  /* Quick Actions (Call, WhatsApp, Email, Web) Sizing on Phone */
+  .vcard-quick-actions {
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .vcard-action-shiny-btn {
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+    max-width: 48px;
+    border-radius: 9px;
+  }
+
+  .vcard-action-shiny-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .vcard-action-circle-label {
+    font-size: 10px;
+    margin-top: -1px;
+  }
+
+  /* Bento Information Card Sizing on Phone - Clean Reduced Curve */
+  .vcard-bento-section {
+    padding: 6px 16px;
+    border-radius: 12px;
+  }
+
+  .vcard-info-row {
+    padding: 13px 0;
+  }
+
+  .vcard-info-icon-box {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+  }
+
+  .vcard-info-icon-box svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .vcard-info-label {
+    font-size: 10.5px;
+  }
+
+  .vcard-info-val {
+    font-size: 13px;
+  }
+
+  .vcard-copy-btn {
+    padding: 4px 8px;
+    font-size: 10.5px;
+    border-radius: 6px;
+  }
+}

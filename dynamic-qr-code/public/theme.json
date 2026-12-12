@@ -1,0 +1,43 @@
+{
+  "name": "QRWALLA Color & Typography System",
+  "version": "1.0.0",
+  "colors": {
+    "accent": {
+      "hex": "#08CB00",
+      "rgb": "rgb(8, 203, 0)",
+      "rgba_subtle": "rgba(8, 203, 0, 0.12)",
+      "role": "Primary brand accent, active states, key CTAs and highlights"
+    },
+    "moss": {
+      "hex": "#253900",
+      "rgb": "rgb(37, 57, 0)",
+      "rgba_border": "rgba(37, 57, 0, 0.6)",
+      "role": "Card borders, subtle badge strokes, container outlines, depth accents"
+    },
+    "base": {
+      "hex": "#000000",
+      "rgb": "rgb(0, 0, 0)",
+      "surface": "#050702",
+      "subtle": "#0d1204",
+      "role": "Deep background canvas and container surfaces"
+    },
+    "text": {
+      "hex": "#EEEEEE",
+      "rgb": "rgb(238, 238, 238)",
+      "secondary": "#B0B0B0",
+      "muted": "#7E8570",
+      "role": "High-contrast headings, readable body copy, and secondary meta labels"
+    }
+  },
+  "typography": {
+    "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    "editorialSerif": "'Playfair Display', Georgia, serif",
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600
+    },
+    "guidelines": "No heavy bold (700/800). Headings and active titles use semibold (600); body copy and descriptive items use regular (400) or medium (500)."
+  }
+}
+

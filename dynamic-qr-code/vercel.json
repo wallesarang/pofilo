@@ -1,0 +1,43 @@
+{
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "qrwalla.in"
+        }
+      ],
+      "destination": "https://www.qrwalla.in/:path*",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/r/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/open",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/open/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:code/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:code/dasbord",
+      "destination": "/index.html"
+    }
+  ]
+}
