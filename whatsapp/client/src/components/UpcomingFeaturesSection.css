@@ -1447,6 +1447,54 @@
   white-space: nowrap;
 }
 
+/* Telegram bot screen inside iPhone (flat colors — zero gradients) */
+.wu-cc.tg {
+  background: #e8f1f8;
+}
+
+.wu-chav.tg {
+  background: #229ed9;
+}
+
+.wu-chav.tg svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wu-m.tg-out {
+  align-self: flex-end;
+  background: #dff2fc;
+  border-top-left-radius: 9px;
+  border-top-right-radius: 2px;
+}
+
+.wu-tg-kbd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.wu-tg-kbd span {
+  display: block;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #1877a8;
+  background: #fff;
+  border: 1px solid #cce3f0;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.wu-in.tg {
+  background: #e8f1f8;
+}
+
+.wu-in.tg span {
+  background: #229ed9;
+}
+
 /* Animations */
 .wu-doodle.drift {
   animation: wu-drift 7s ease-in-out infinite;

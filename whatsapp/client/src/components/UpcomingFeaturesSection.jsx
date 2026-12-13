@@ -7,9 +7,9 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
   <svg class="wu-doodle drift d2" style="top:250px;right:6%;width:120px" viewBox="0 0 150 80" fill="none" stroke="#bfeed3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 74c20-4 30-30 56-34" stroke-dasharray="5 7"/><path d="M148 6 70 30l22 8 6 22 14-18zM92 38l56-32"/></svg>
 
   <div class="wu-wrap">
-    <p class="wu-eyebrow">On the roadmap · 9 tools</p>
+    <p class="wu-eyebrow">On the roadmap · 10 tools</p>
     <h2 class="wu-title">More than messages. <em>Coming soon to Whape.</em></h2>
-    <p class="wu-sub">Nine easy tools for your WhatsApp workflow. Pricing is per message. Amounts are announced at launch.</p>
+    <p class="wu-sub">Ten easy tools for your WhatsApp &amp; Telegram workflow. Pricing is per message. Amounts are announced at launch.</p>
 
     <nav class="wu-strip" aria-label="Upcoming features">
       <a href="#wu-calling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>WhatsApp calling</a>
@@ -21,6 +21,7 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
       <a href="#wu-team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Team</a>
       <a href="#wu-broadcast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Broadcast</a>
       <a href="#wu-community"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M10.4 7.6 6.6 16.4M13.6 7.6l3.8 8.8M8 19h8"/></svg>Community</a>
+      <a href="#wu-telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram bot</a>
     </nav>
 
     <!-- 1 · WHATSAPP CALLING -->
@@ -393,6 +394,55 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
               <div class="wu-link-bar">chat.whatsapp.com/sample-invite</div>
             </div>
             <div class="wu-in"><div>Announcements</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/></svg></span></div>
+          </div></div>
+        </div>
+        <span class="wu-sample">Sample data</span>
+      </div>
+    </div>
+
+    <!-- 10 · TELEGRAM AUTOMATION -->
+    <div id="wu-telegram" class="wu-row flip">
+      <div class="wu-copy">
+        <div class="wu-head">
+          <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
+          <span class="wu-badge"><i></i>Coming soon</span>
+        </div>
+        <h3>Telegram automation, <em>complete bot included.</em></h3>
+        <p>The exact same easy tools you get for WhatsApp — now as a complete Telegram bot from the same dashboard.</p>
+        <ul class="wu-points">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>AI replies, your API key, and voice notes on Telegram</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Same CRM chats, product photos, and team inbox</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Broadcasts, channels, and inline bot menus — easy setup</li>
+        </ul>
+      </div>
+      <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Complete Telegram bot</span>
+          <span class="wu-tip"><i></i>Same WhatsApp features</span>
+        </div>
+        <div class="wu-stage">
+          <div class="wu-ph solo"><div class="wu-scr wu-cc tg">
+            <div class="wu-stat"><span>3:20</span><span></span></div>
+            <div class="wu-ch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+              <div class="wu-chav tg"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
+              <div class="wu-chn"><b>Whape Store Bot</b><small>bot · AI + CRM active</small></div>
+            </div>
+            <div class="wu-body">
+              <div class="wu-day">TODAY</div>
+              <div class="wu-m">/start · Olive shirt in L?<time>3:19</time></div>
+              <div class="wu-m tg-out">
+                In stock! Here you go:
+                <div class="wu-crm-pic">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+                  <div><b>Olive Linen Shirt</b><small>₹1,499 · Size L</small></div>
+                </div>
+                <div class="wu-tg-kbd"><span>Order now</span><span>Talk to human</span></div>
+                <time>3:20</time>
+              </div>
+              <div class="wu-crm-meta"><span>Synced</span><b>AI · CRM · Broadcast</b></div>
+            </div>
+            <div class="wu-in tg"><div>Message bot</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span></div>
           </div></div>
         </div>
         <span class="wu-sample">Sample data</span>
