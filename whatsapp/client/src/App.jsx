@@ -1004,7 +1004,7 @@ export default function App() {
                         <span>Upcoming</span>
                       </div>
                       <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${wsSubTab === 'upcoming' ? 'bg-white/20 text-white' : 'bg-[#E7FBEE] text-[#128C4A]'}`}>
-                        10 Soon
+                        12 Soon
                       </span>
                     </button>
 

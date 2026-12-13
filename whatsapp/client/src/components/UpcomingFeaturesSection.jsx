@@ -7,9 +7,9 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
   <svg class="wu-doodle drift d2" style="top:250px;right:6%;width:120px" viewBox="0 0 150 80" fill="none" stroke="#bfeed3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 74c20-4 30-30 56-34" stroke-dasharray="5 7"/><path d="M148 6 70 30l22 8 6 22 14-18zM92 38l56-32"/></svg>
 
   <div class="wu-wrap">
-    <p class="wu-eyebrow">On the roadmap · 10 tools</p>
+    <p class="wu-eyebrow">On the roadmap · 12 tools</p>
     <h2 class="wu-title">More than messages. <em>Coming soon to Whape.</em></h2>
-    <p class="wu-sub">Ten easy tools for your WhatsApp &amp; Telegram workflow. Pricing is per message. Amounts are announced at launch.</p>
+    <p class="wu-sub">Twelve easy tools for your WhatsApp &amp; Telegram workflow. Pricing is per message. Amounts are announced at launch.</p>
 
     <nav class="wu-strip" aria-label="Upcoming features">
       <a href="#wu-calling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>WhatsApp calling</a>
@@ -22,6 +22,8 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
       <a href="#wu-broadcast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Broadcast</a>
       <a href="#wu-community"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M10.4 7.6 6.6 16.4M13.6 7.6l3.8 8.8M8 19h8"/></svg>Community</a>
       <a href="#wu-telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram bot</a>
+      <a href="#wu-tg-miniapp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 16h6"/></svg>Telegram Mini Apps</a>
+      <a href="#wu-tg-channels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Telegram channels</a>
     </nav>
 
     <!-- 1 · WHATSAPP CALLING -->
@@ -443,6 +445,101 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
               <div class="wu-crm-meta"><span>Synced</span><b>AI · CRM · Broadcast</b></div>
             </div>
             <div class="wu-in tg"><div>Message bot</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span></div>
+          </div></div>
+        </div>
+        <span class="wu-sample">Sample data</span>
+      </div>
+    </div>
+
+    <!-- 11 · TELEGRAM MINI APPS & PAYMENTS -->
+    <div id="wu-tg-miniapp" class="wu-row">
+      <div class="wu-copy">
+        <div class="wu-head">
+          <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 16h6"/></svg></div>
+          <span class="wu-badge"><i></i>Coming soon</span>
+        </div>
+        <h3>Telegram Mini Apps, <em>shop and pay in chat.</em></h3>
+        <p>Open a fast store right inside Telegram with slash commands, inline menus, and instant payments.</p>
+        <ul class="wu-points">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>In-chat Mini App catalog &amp; cart — no browser needed</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Custom /shop, /orders, and /help bot commands</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Accept UPI &amp; card payments with auto receipts</li>
+        </ul>
+      </div>
+      <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Mini App storefront</span>
+          <span class="wu-tip"><i></i>In-chat checkout</span>
+        </div>
+        <div class="wu-stage">
+          <div class="wu-ph solo tilt-l"><div class="wu-scr wu-cc tg">
+            <div class="wu-stat"><span>4:05</span><span></span></div>
+            <div class="wu-ch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+              <div class="wu-chav tg"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
+              <div class="wu-chn"><b>Whape Mini Shop</b><small>Telegram Mini App</small></div>
+            </div>
+            <div class="wu-body">
+              <div class="wu-m">/shop<time>4:04</time></div>
+              <div class="wu-tg-sheet">
+                <div class="wu-tg-sh-head"><span>Store Catalog</span><small>2 items</small></div>
+                <div class="wu-tg-items">
+                  <div class="wu-tg-item"><b>Linen Shirt</b><small>₹1,499</small></div>
+                  <div class="wu-tg-item"><b>Cotton Tote</b><small>₹599</small></div>
+                </div>
+                <div class="wu-tg-pay">Pay ₹1,499 · Instant Receipt</div>
+              </div>
+              <div class="wu-m tg-out"><b>Order #4822 paid</b><br>Receipt &amp; tracking sent.<time>4:05</time></div>
+            </div>
+            <div class="wu-in tg"><div>/orders · /help</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span></div>
+          </div></div>
+        </div>
+        <span class="wu-sample">Sample data</span>
+      </div>
+    </div>
+
+    <!-- 12 · TELEGRAM CHANNELS, GROUPS & AUTO-MODERATION -->
+    <div id="wu-tg-channels" class="wu-row flip">
+      <div class="wu-copy">
+        <div class="wu-head">
+          <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <span class="wu-badge"><i></i>Coming soon</span>
+        </div>
+        <h3>Telegram channels &amp; groups, <em>on autopilot.</em></h3>
+        <p>Broadcast to unlimited subscribers, schedule posts and polls, welcome members, and block spam automatically.</p>
+        <ul class="wu-points">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Unlimited channel posts, schedules &amp; polls</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Auto-welcome new members &amp; verify with OTP</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Built-in spam shield blocks bad links automatically</li>
+        </ul>
+      </div>
+      <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Unlimited subscribers</span>
+          <span class="wu-tip"><i></i>Spam shield ON</span>
+        </div>
+        <div class="wu-stage">
+          <div class="wu-ph solo"><div class="wu-scr wu-cc tg">
+            <div class="wu-stat"><span>5:10</span><span></span></div>
+            <div class="wu-ch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+              <div class="wu-chav tg"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+              <div class="wu-chn"><b>Whape VIP Channel</b><small>4,820 subscribers</small></div>
+            </div>
+            <div class="wu-body">
+              <div class="wu-day">SCHEDULED POST</div>
+              <div class="wu-m tg-out">
+                <b>Which color next?</b>
+                <div class="wu-tg-poll">
+                  <div class="wu-tg-opt"><div><span>Olive Green</span><b>68%</b></div><div class="wu-tg-bar"><span style="width:68%"></span></div></div>
+                  <div class="wu-tg-opt"><div><span>Warm Sand</span><b>32%</b></div><div class="wu-tg-bar"><span style="width:32%"></span></div></div>
+                </div>
+                <time>5:10</time>
+              </div>
+              <div class="wu-crm-meta"><span>Auto-mod</span><b>14 spam links blocked</b></div>
+              <div class="wu-link-bar">t.me/whape_vip_sample</div>
+            </div>
+            <div class="wu-in tg"><div>Broadcast to channel</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span></div>
           </div></div>
         </div>
         <span class="wu-sample">Sample data</span>

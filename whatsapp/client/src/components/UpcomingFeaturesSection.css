@@ -1495,6 +1495,109 @@
   background: #229ed9;
 }
 
+/* Telegram Mini App sheet & poll preview (flat — zero gradients) */
+.wu-tg-sheet {
+  background: #fff;
+  border-radius: 12px;
+  padding: 9px;
+  border: 1px solid #d5e6f2;
+  box-shadow: 0 2px 6px rgba(17, 27, 33, 0.06);
+}
+
+.wu-tg-sh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1a1a18;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid #eef2f5;
+}
+
+.wu-tg-sh-head small {
+  font-weight: 600;
+  color: #229ed9;
+  font-size: 9px;
+}
+
+.wu-tg-items {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.wu-tg-item {
+  background: #f5f9fc;
+  border: 1px solid #e1edf5;
+  border-radius: 8px;
+  padding: 7px;
+  text-align: left;
+}
+
+.wu-tg-item b {
+  display: block;
+  font-size: 10px;
+  color: #1a1a18;
+  margin-top: 3px;
+}
+
+.wu-tg-item small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #128c4a;
+}
+
+.wu-tg-pay {
+  margin-top: 7px;
+  background: #229ed9;
+  color: #fff;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+
+.wu-tg-poll {
+  margin-top: 6px;
+  display: grid;
+  gap: 5px;
+}
+
+.wu-tg-opt {
+  background: #fff;
+  border: 1px solid #d5e6f2;
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 9.5px;
+}
+
+.wu-tg-opt div {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+.wu-tg-opt b {
+  color: #1877a8;
+}
+
+.wu-tg-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: #e8f1f8;
+  overflow: hidden;
+}
+
+.wu-tg-bar span {
+  display: block;
+  height: 100%;
+  background: #229ed9;
+  border-radius: 999px;
+}
+
 /* Animations */
 .wu-doodle.drift {
   animation: wu-drift 7s ease-in-out infinite;
