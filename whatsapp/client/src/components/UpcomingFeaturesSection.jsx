@@ -1,25 +1,569 @@
 import { useEffect, useRef } from 'react';
 import './UpcomingFeaturesSection.css';
 
-const UPCOMING_HTML = "\u003csection class=\"wu\" id=\"upcoming\"\u003e\n  \u003csvg class=\"wu-doodle\" style=\"top:40px;right:14%;width:130px\" viewBox=\"0 0 130 24\" fill=\"none\" stroke=\"#bfeed3\" stroke-width=\"2.5\" stroke-linecap=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M3 14c8-12 16-12 24 0s16 12 24 0 16-12 24 0 16 12 24 0 16-12 24 0\"/\u003e\u003c/svg\u003e\n\n  \u003csvg class=\"wu-doodle drift\" style=\"top:150px;left:47%;width:28px\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#bfeed3\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M12 2v20M2 12h20\"/\u003e\u003c/svg\u003e\n  \u003csvg class=\"wu-doodle drift d2\" style=\"top:260px;right:6%;width:120px\" viewBox=\"0 0 150 80\" fill=\"none\" stroke=\"#bfeed3\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M4 74c20-4 30-30 56-34\" stroke-dasharray=\"5 7\"/\u003e\u003cpath d=\"M148 6 70 30l22 8 6 22 14-18zM92 38l56-32\"/\u003e\u003c/svg\u003e\n  \u003cdiv class=\"wu-wrap\"\u003e\n    \u003cp class=\"wu-eyebrow\"\u003eOn the roadmap\u003c/p\u003e\n    \u003ch2 class=\"wu-title\"\u003eMore than messages. \u003cem\u003eComing soon to Whape.\u003c/em\u003e\u003c/h2\u003e\n    \u003cp class=\"wu-sub\"\u003eFive new tools for your WhatsApp workflow. Pricing is per message, and the amounts are announced at launch.\u003c/p\u003e\n    \u003cnav class=\"wu-strip\" aria-label=\"Upcoming features\"\u003e\n      \u003ca href=\"#wu-calling\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003eWhatsApp calling\u003c/a\u003e\n      \u003ca href=\"#wu-ai\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003eAI replies\u003c/a\u003e\n      \u003ca href=\"#wu-key\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003ccircle cx=\"8\" cy=\"15\" r=\"4\"/\u003e\u003cpath d=\"M10.8 12.2 21 2M16 7l3 3M14 9l2 2\"/\u003e\u003c/svg\u003eYour API key\u003c/a\u003e\n      \u003ca href=\"#wu-aicall\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003cpath d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/\u003e\u003c/svg\u003eAI calling\u003c/a\u003e\n      \u003ca href=\"#wu-voice\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003eVoice notes\u003c/a\u003e\n    \u003c/nav\u003e\n\n\n    \u003c!-- 1 · CALLING --\u003e\n    \u003cdiv id=\"wu-calling\" class=\"wu-row\"\u003e\n      \u003cdiv class=\"wu-copy\"\u003e\n        \u003cdiv class=\"wu-head\"\u003e\n          \u003cdiv class=\"wu-icon\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003cspan class=\"wu-badge\"\u003e\u003ci\u003e\u003c/i\u003eComing soon\u003c/span\u003e\n        \u003c/div\u003e\n        \u003ch3\u003eWhatsApp calling, \u003cem\u003ethrough the same API.\u003c/em\u003e\u003c/h3\u003e\n        \u003cp\u003ePlace and receive voice calls from your own app. Confirm an order or verify a customer by voice, without a separate telephony setup.\u003c/p\u003e\n        \u003cul class=\"wu-points\"\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eOutbound and inbound calls\u003c/li\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eCall status events sent to your webhook\u003c/li\u003e\n        \u003c/ul\u003e\n        \u003cdiv class=\"wu-price\"\u003e\n          \u003cdiv class=\"wu-price-h\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-10\"/\u003e\u003c/svg\u003ePricing\u003cem\u003eAmount announced at launch\u003c/em\u003e\u003c/div\u003e\n          \u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eOutbound call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ minute\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eInbound call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ minute\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"wu-visual calls\" aria-hidden=\"true\"\u003e\n        \u003cdiv class=\"wu-stage\"\u003e\n\n          \u003c!-- PHONE 1 · incoming WhatsApp call --\u003e\n          \u003cdiv class=\"wu-ph p1\"\u003e\u003cdiv class=\"wu-scr rc\"\u003e\n            \u003cdiv class=\"rc-bg\"\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-stat\"\u003e\u003cspan\u003e9:41\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-top\"\u003e\u003cspan class=\"sp\"\u003e\u003c/span\u003e\u003cdiv class=\"rc-enc\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/\u003e\u003cpath d=\"M8 11V7a4 4 0 0 1 8 0v4\"/\u003e\u003c/svg\u003eEnd-to-end encrypted\u003c/div\u003e\u003cspan class=\"sp\"\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-name\"\u003eWhape \u003cspan class=\"wu-vbadge\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-sub\"\u003eWhatsApp voice call\u003c/div\u003e\n            \u003cdiv class=\"rc-mid\"\u003e\u003cdiv class=\"rc-av\"\u003eW\u003c/div\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-chips\"\u003e\u003cspan\u003eRemind me\u003c/span\u003e\u003cspan\u003eMessage\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-cbtns\"\u003e\n              \u003cdiv class=\"wu-cb no\"\u003e\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\" fill=\"currentColor\" stroke=\"none\"/\u003e\u003c/svg\u003e\u003c/em\u003eDecline\u003c/div\u003e\n              \u003cdiv class=\"wu-cb ok\"\u003e\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\" fill=\"currentColor\" stroke=\"none\"/\u003e\u003c/svg\u003e\u003c/em\u003eAccept\u003c/div\u003e\n            \u003c/div\u003e\n          \u003c/div\u003e\u003c/div\u003e\n\n          \u003c!-- PHONE 2 · chat with call log --\u003e\n          \u003cdiv class=\"wu-ph p2\"\u003e\u003cdiv class=\"wu-scr wu-cc\"\u003e\n            \u003cdiv class=\"wu-stat\"\u003e\u003cspan\u003e9:41\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-ch\"\u003e\n              \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M15 5l-7 7 7 7\"/\u003e\u003c/svg\u003e\n              \u003cdiv class=\"wu-chav\"\u003eW\u003c/div\u003e\n              \u003cdiv class=\"wu-chn\"\u003e\u003cb\u003eWhape \u003cspan class=\"wu-vbadge\" style=\"width:13px;height:13px\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/b\u003e\u003csmall\u003eofficial business account\u003c/small\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-chi\"\u003e\n                \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/\u003e\u003cpath d=\"M15 10l7-4v12l-7-4z\"/\u003e\u003c/svg\u003e\n                \u003cspan class=\"wu-callbtn\"\u003e\u003csvg class=\"\" style=\"\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\n              \u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-body\"\u003e\n              \u003cdiv class=\"wu-day\"\u003eTODAY\u003c/div\u003e\n              \u003cdiv class=\"wu-m\"\u003eYour order #4821 is out for delivery. Our agent will call you shortly.\u003ctime\u003e9:38\u003c/time\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-log\"\u003e\u003cspan class=\"ic\"\u003e\u003csvg class=\"\" style=\"\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003cdiv\u003e\u003cb\u003eVoice call\u003c/b\u003e\u003csmall\u003eIncoming · 0:48\u003c/small\u003e\u003c/div\u003e\u003ctime\u003e9:39\u003c/time\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-m out\"\u003eThanks, I\u0027m at home.\u003ctime\u003e9:40\u003c/time\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-log\"\u003e\u003cspan class=\"ic red\"\u003e\u003csvg class=\"\" style=\"\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003cdiv\u003e\u003cb\u003eMissed voice call\u003c/b\u003e\u003csmall\u003eTap to call back\u003c/small\u003e\u003c/div\u003e\u003ctime\u003e9:41\u003c/time\u003e\u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-in\"\u003e\u003cdiv\u003eMessage\u003c/div\u003e\u003cspan\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n          \u003c/div\u003e\u003c/div\u003e\n\n        \u003c/div\u003e\n      \u003c/div\u003e\n    \u003c/div\u003e\n\n    \u003c!-- 2 · AI REPLIES --\u003e\n    \u003cdiv id=\"wu-ai\" class=\"wu-row flip\"\u003e\n      \u003cdiv class=\"wu-copy\"\u003e\n        \u003cdiv class=\"wu-head\"\u003e\n          \u003cdiv class=\"wu-icon\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003cpath d=\"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003cspan class=\"wu-badge\"\u003e\u003ci\u003e\u003c/i\u003eComing soon\u003c/span\u003e\n        \u003c/div\u003e\n        \u003ch3\u003eAI replies, \u003cem\u003ein your tone.\u003c/em\u003e\u003c/h3\u003e\n        \u003cp\u003eLet AI answer common customer questions on WhatsApp automatically, any hour of the day.\u003c/p\u003e\n        \u003cul class=\"wu-points\"\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eTrain it on your FAQs and order data\u003c/li\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eHand over to a human when needed\u003c/li\u003e\n        \u003c/ul\u003e\n        \u003cdiv class=\"wu-price\"\u003e\n          \u003cdiv class=\"wu-price-h\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-10\"/\u003e\u003c/svg\u003ePricing\u003cem\u003eAmount announced at launch\u003c/em\u003e\u003c/div\u003e\n          \u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eOTP message\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ message\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eTransaction alert\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ message\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eAI reply\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ reply\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"wu-visual\" aria-hidden=\"true\"\u003e\n        \u003cdiv class=\"wu-shape a\"\u003e\u003c/div\u003e\u003cdiv class=\"wu-shape b\"\u003e\u003c/div\u003e\n        \u003cdiv class=\"wu-float wu-chat\"\u003e\n          \u003cdiv class=\"wu-bubble in\"\u003eWhere is my order #4821?\u003c/div\u003e\n          \u003cspan class=\"wu-tag\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003eAuto-reply\u003c/span\u003e\n          \u003cdiv class=\"wu-bubble out\"\u003eIt shipped today and arrives by Thursday. Track it here.\u003c/div\u003e\n          \u003cdiv class=\"wu-typing\"\u003e\u003cspan\u003e\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n    \u003c/div\u003e\n\n    \u003c!-- 3 · OWN API KEY --\u003e\n    \u003cdiv id=\"wu-key\" class=\"wu-row\"\u003e\n      \u003cdiv class=\"wu-copy\"\u003e\n        \u003cdiv class=\"wu-head\"\u003e\n          \u003cdiv class=\"wu-icon\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003ccircle cx=\"8\" cy=\"15\" r=\"4\"/\u003e\u003cpath d=\"M10.8 12.2 21 2M16 7l3 3M14 9l2 2\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003cspan class=\"wu-badge\"\u003e\u003ci\u003e\u003c/i\u003eComing soon\u003c/span\u003e\n        \u003c/div\u003e\n        \u003ch3\u003eUse your own \u003cem\u003eAPI key.\u003c/em\u003e\u003c/h3\u003e\n        \u003cp\u003ePlug in your own AI provider key to power replies. Your model, your usage, your billing. Whape only charges the message fee.\u003c/p\u003e\n        \u003cul class=\"wu-points\"\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eKeys are stored encrypted\u003c/li\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eSwitch or remove your key anytime\u003c/li\u003e\n        \u003c/ul\u003e\n        \u003cdiv class=\"wu-price\"\u003e\n          \u003cdiv class=\"wu-price-h\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-10\"/\u003e\u003c/svg\u003ePricing\u003cem\u003eAmount announced at launch\u003c/em\u003e\u003c/div\u003e\n          \u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eAI reply with your key\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ message\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eAI provider usage\u003c/span\u003e\u003cb\u003eBilled by your provider\u003c/b\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"wu-visual dark\" aria-hidden=\"true\"\u003e\n        \u003cdiv class=\"wu-shape a\" style=\"background:#1d3a29\"\u003e\u003c/div\u003e\n        \u003cdiv\u003e\n          \u003cdiv class=\"wu-klabel\"\u003e// your AI provider key\u003c/div\u003e\n          \u003cdiv class=\"wu-kin\"\u003e\n            \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/\u003e\u003cpath d=\"M8 11V7a4 4 0 0 1 8 0v4\"/\u003e\u003c/svg\u003e\n            \u003cspan class=\"mask\"\u003esk-••••••••••••••a91f\u003c/span\u003e\u003cspan class=\"caret\"\u003e\u003c/span\u003e\n          \u003c/div\u003e\n          \u003cspan class=\"wu-kbtn\"\u003eSave key\u003c/span\u003e\n          \u003cdiv class=\"wu-krow\"\u003e\u003cspan\u003eOpenAI\u003c/span\u003e\u003cspan\u003eAnthropic\u003c/span\u003e\u003cspan\u003eGemini\u003c/span\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n    \u003c/div\u003e\n\n\n    \u003c!-- 4 · AI CALLING --\u003e\n    \u003cdiv id=\"wu-aicall\" class=\"wu-row flip\"\u003e\n      \u003cdiv class=\"wu-copy\"\u003e\n        \u003cdiv class=\"wu-head\"\u003e\n          \u003cdiv class=\"wu-icon\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\" transform=\"translate(-1 1) scale(.9)\"/\u003e\u003cpath d=\"M17.5 2l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003cspan class=\"wu-badge\"\u003e\u003ci\u003e\u003c/i\u003eComing soon\u003c/span\u003e\n        \u003c/div\u003e\n        \u003ch3\u003eAI calling, \u003cem\u003eanswers every call.\u003c/em\u003e\u003c/h3\u003e\n        \u003cp\u003eAn AI voice assistant picks up incoming WhatsApp calls and makes outgoing ones for you. It talks to the customer, solves the question and sends you a summary.\u003c/p\u003e\n        \u003cul class=\"wu-points\"\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eAnswers incoming calls 24/7, no missed calls\u003c/li\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eMakes outgoing calls for reminders and confirmations\u003c/li\u003e\n          \u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eCall summary sent to your chat after every call\u003c/li\u003e\n        \u003c/ul\u003e\n        \u003cdiv class=\"wu-price\"\u003e\n          \u003cdiv class=\"wu-price-h\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-10\"/\u003e\u003c/svg\u003ePricing\u003cem\u003eAmount announced at launch\u003c/em\u003e\u003c/div\u003e\n          \u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eIncoming call answered by AI\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ minute\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eOutgoing AI call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ minute\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eCall summary message\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ message\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n\n      \u003cdiv class=\"wu-visual aic\" aria-hidden=\"true\"\u003e\n        \u003cdiv class=\"wu-stage\"\u003e\n\n          \u003c!-- PHONE 1 · live AI call --\u003e\n          \u003cdiv class=\"wu-ph p1\"\u003e\u003cdiv class=\"wu-scr rc\"\u003e\n            \u003cdiv class=\"rc-bg\"\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-stat\"\u003e\u003cspan\u003e9:41\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-top\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 9l6 6 6-6\"/\u003e\u003c/svg\u003e\u003cdiv class=\"rc-enc\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/\u003e\u003cpath d=\"M8 11V7a4 4 0 0 1 8 0v4\"/\u003e\u003c/svg\u003eEnd-to-end encrypted\u003c/div\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003ccircle cx=\"9\" cy=\"8\" r=\"3.5\"/\u003e\u003cpath d=\"M2.5 20c.6-3.6 3.2-5.5 6.5-5.5S14.900 16.400 15.500 20M19 8v6M16 11h6\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-name\"\u003eWhape \u003cspan class=\"wu-vbadge\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"rc-sub\"\u003e01:12\u003c/div\u003e\n            \u003cdiv class=\"rc-ai\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003eAnswered by AI\u003c/div\u003e\n            \u003cdiv class=\"rc-mid\"\u003e\u003cdiv class=\"rc-av\"\u003eW\u003cspan class=\"aib\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-caps\"\u003e\n              \u003cdiv class=\"wu-cap\"\u003e\u003csmall\u003eWhape AI\u003c/small\u003eHi, this is Whape. How can I help?\u003c/div\u003e\n              \u003cdiv class=\"wu-cap me\"\u003e\u003csmall\u003eCustomer\u003c/small\u003eWhere is my order 4821?\u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"rc-panel\"\u003e\n              \u003cdiv class=\"hd\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 15l6-6 6 6\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n              \u003cdiv class=\"rc-row\"\u003e\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/\u003e\u003cpath d=\"M15 10l7-4v12l-7-4z\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.500a9 9 0 0 1 0 13\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003cem class=\"end\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\" fill=\"currentColor\" stroke=\"none\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003c/div\u003e\n            \u003c/div\u003e\n          \u003c/div\u003e\u003c/div\u003e\n\n          \u003c!-- PHONE 2 · chat after the call --\u003e\n          \u003cdiv class=\"wu-ph p2\"\u003e\u003cdiv class=\"wu-scr wu-cc\"\u003e\n            \u003cdiv class=\"wu-stat\"\u003e\u003cspan\u003e9:43\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-ch\"\u003e\n              \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M15 5l-7 7 7 7\"/\u003e\u003c/svg\u003e\n              \u003cdiv class=\"wu-chav\"\u003eW\u003c/div\u003e\n              \u003cdiv class=\"wu-chn\"\u003e\u003cb\u003eWhape \u003cspan class=\"wu-vbadge\" style=\"width:13px;height:13px\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/b\u003e\u003csmall\u003eofficial business account\u003c/small\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-chi\"\u003e\n                \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/\u003e\u003cpath d=\"M15 10l7-4v12l-7-4z\"/\u003e\u003c/svg\u003e\n                \u003cspan class=\"wu-callbtn\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\n              \u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-body\"\u003e\n              \u003cdiv class=\"wu-day\"\u003eTODAY\u003c/div\u003e\n              \u003cdiv class=\"wu-log\"\u003e\u003cspan class=\"ic\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003cdiv\u003e\u003cb\u003eVoice call\u003c/b\u003e\u003csmall\u003eAnswered by AI · 1:12\u003c/small\u003e\u003c/div\u003e\u003ctime\u003e9:42\u003c/time\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-sum\"\u003e\u003cspan class=\"tg\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003eAI call summary\u003c/span\u003e\u003cbr\u003eOrder #4821 is out for delivery and arrives by 6 PM. Tracking link shared.\u003ctime\u003e9:43\u003c/time\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-m out\"\u003eGreat, thank you!\u003ctime\u003e9:43\u003c/time\u003e\u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-in\"\u003e\u003cdiv\u003eMessage\u003c/div\u003e\u003cspan\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n          \u003c/div\u003e\u003c/div\u003e\n\n        \u003c/div\u003e\n      \u003c/div\u003e\n    \u003c/div\u003e\n\n\n    \u003c!-- 5 · VOICE NOTES --\u003e\n    \u003cdiv id=\"wu-voice\" class=\"wu-row\"\u003e\n      \u003cdiv class=\"wu-copy\"\u003e\n        \u003cdiv class=\"wu-head\"\u003e\n          \u003cdiv class=\"wu-icon\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003cspan class=\"wu-badge\"\u003e\u003ci\u003e\u003c/i\u003eComing soon\u003c/span\u003e\n        \u003c/div\u003e\n        \u003ch3\u003eVoice notes, \u003cem\u003esent and understood.\u003c/em\u003e\u003c/h3\u003e\n        \u003cp\u003eSend voice notes to your customers from the API, and let Whape turn the voice notes they send you into text.\u003c/p\u003e\n        \u003cul class=\"wu-points\"\u003e\n          \u003cli\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eTurn any text into a natural voice note\u003c/li\u003e\n          \u003cli\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eCustomer voice notes arrive as text on your webhook\u003c/li\u003e\n          \u003cli\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eLet AI reply with a voice note\u003c/li\u003e\n        \u003c/ul\u003e\n        \u003cdiv class=\"wu-price\"\u003e\n          \u003cdiv class=\"wu-price-h\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-10\"/\u003e\u003c/svg\u003ePricing\u003cem\u003eAmount announced at launch\u003c/em\u003e\u003c/div\u003e\n          \u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eSend a voice note\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ voice note\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eIncoming voice note to text\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ voice note\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv class=\"wu-price-r\"\u003e\u003cspan\u003eAI voice reply\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ reply\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n\n      \u003cdiv class=\"wu-visual vnv\" aria-hidden=\"true\"\u003e\n        \u003cdiv class=\"wu-stage\"\u003e\n          \u003cdiv class=\"wu-ph p1\" style=\"transform:rotate(3deg)\"\u003e\u003cdiv class=\"wu-scr wu-cc\"\u003e\n            \u003cdiv class=\"wu-stat\"\u003e\u003cspan\u003e9:41\u003c/span\u003e\u003cspan\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003cdiv class=\"wu-ch\"\u003e\n              \u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M15 5l-7 7 7 7\"/\u003e\u003c/svg\u003e\n              \u003cdiv class=\"wu-chav\"\u003eW\u003c/div\u003e\n              \u003cdiv class=\"wu-chn\"\u003e\u003cb\u003eWhape \u003cspan class=\"wu-vbadge\" style=\"width:13px;height:13px\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/b\u003e\u003csmall\u003eofficial business account\u003c/small\u003e\u003c/div\u003e\n              \u003cdiv class=\"wu-chi\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/\u003e\u003cpath d=\"M15 10l7-4v12l-7-4z\"/\u003e\u003c/svg\u003e\u003cspan class=\"wu-callbtn\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z\" fill=\"currentColor\" stroke=\"none\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-body\"\u003e\n              \u003cdiv class=\"wu-day\"\u003eTODAY\u003c/div\u003e\n              \u003cdiv class=\"wu-m vnm\"\u003e\n                \u003cdiv class=\"vn\"\u003e\u003cdiv class=\"vn-av\"\u003eW\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\" fill=\"currentColor\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003c/div\u003e\u003csvg class=\"vn-play\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M7 4.500v15a1 1 0 0 0 1.500.9l12-7.500a1 1 0 0 0 0-1.700l-12-7.500A1 1 0 0 0 7 4.500z\"/\u003e\u003c/svg\u003e\u003cdiv class=\"vn-col\"\u003e\u003cdiv class=\"vn-wave\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"fill\" style=\"animation-delay:0s\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e\u003cspan class=\"vn-d\"\u003e0:14\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\n                \u003ctime\u003e9:40\u003c/time\u003e\n              \u003c/div\u003e\n              \u003cdiv class=\"wu-m out vnm\"\u003e\n                \u003cdiv class=\"vn\"\u003e\u003cdiv class=\"vn-av you\"\u003eR\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\" fill=\"currentColor\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003c/div\u003e\u003csvg class=\"vn-play\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M7 4.500v15a1 1 0 0 0 1.500.9l12-7.500a1 1 0 0 0 0-1.700l-12-7.500A1 1 0 0 0 7 4.500z\"/\u003e\u003c/svg\u003e\u003cdiv class=\"vn-col\"\u003e\u003cdiv class=\"vn-wave\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"fill\" style=\"animation-delay:1.5s\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e\u003cspan class=\"vn-d\"\u003e0:08\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\n                \u003cdiv class=\"vn-tr\"\u003e\u003csmall\u003eTranscript\u003c/small\u003eWhere is my parcel? It was due today.\u003c/div\u003e\n                \u003ctime\u003e9:41 \u003csvg class=\"vn-ticks\" viewBox=\"0 0 16 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M1 5.500 4 8.500 10 1.500M6 8.500l1 .5 6-7.500\"/\u003e\u003c/svg\u003e\u003c/time\u003e\n              \u003c/div\u003e\n              \u003cdiv class=\"wu-m vnm\"\u003e\n                \u003cspan class=\"vn-tg\"\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003eAI voice reply\u003c/span\u003e\n                \u003cdiv class=\"vn\"\u003e\u003cdiv class=\"vn-av\"\u003eW\u003cem\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\" fill=\"currentColor\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/em\u003e\u003c/div\u003e\u003csvg class=\"vn-play\" viewBox=\"0 0 24 24\" fill=\"currentColor\"\u003e\u003cpath d=\"M7 4.500v15a1 1 0 0 0 1.500.9l12-7.500a1 1 0 0 0 0-1.700l-12-7.500A1 1 0 0 0 7 4.500z\"/\u003e\u003c/svg\u003e\u003cdiv class=\"vn-col\"\u003e\u003cdiv class=\"vn-wave\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"fill\" style=\"animation-delay:3s\"\u003e\u003cdiv class=\"b\"\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:14px\"\u003e\u003c/span\u003e\u003cspan style=\"height:22px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:8px\"\u003e\u003c/span\u003e\u003cspan style=\"height:18px\"\u003e\u003c/span\u003e\u003cspan style=\"height:12px\"\u003e\u003c/span\u003e\u003cspan style=\"height:6px\"\u003e\u003c/span\u003e\u003cspan style=\"height:16px\"\u003e\u003c/span\u003e\u003cspan style=\"height:20px\"\u003e\u003c/span\u003e\u003cspan style=\"height:10px\"\u003e\u003c/span\u003e\u003cspan style=\"height:7px\"\u003e\u003c/span\u003e\u003cspan style=\"height:13px\"\u003e\u003c/span\u003e\u003cspan style=\"height:9px\"\u003e\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e\u003cspan class=\"vn-d\"\u003e0:11\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\n                \u003ctime\u003e9:41\u003c/time\u003e\n              \u003c/div\u003e\n            \u003c/div\u003e\n            \u003cdiv class=\"wu-in\"\u003e\u003cdiv\u003eMessage\u003c/div\u003e\u003cspan\u003e\u003csvg class=\"\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003crect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\"/\u003e\u003cpath d=\"M5 11a7 7 0 0 0 14 0M12 18v3\"/\u003e\u003c/svg\u003e\u003c/span\u003e\u003c/div\u003e\n          \u003c/div\u003e\u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n    \u003c/div\u003e\n\n    \u003c!-- MODELS --\u003e\n    \u003cdiv class=\"wu-models\" id=\"models\"\u003e\n      \u003cp class=\"wu-eyebrow\"\u003eAI models\u003c/p\u003e\n      \u003ch3\u003ePick a model. \u003cem\u003ePay only for what you use.\u003c/em\u003e\u003c/h3\u003e\n      \u003cp\u003eEvery model is tuned for short, accurate WhatsApp replies, so you get good answers at a low price. Switch models any time.\u003c/p\u003e\n      \u003cdiv class=\"wu-mgrid\"\u003e\n        \u003cdiv class=\"wu-mc\"\u003e\n          \u003cdiv class=\"mi\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M13 2 4 14h7l-1 8 9-12h-7z\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003ch4\u003eWhape Lite\u003c/h4\u003e\n          \u003cp class=\"tl\"\u003eFast and very low cost. Best for simple, repeat questions.\u003c/p\u003e\n          \u003cdiv class=\"big\"\u003e₹XX\u003csmall\u003e / AI reply\u003c/small\u003e\u003c/div\u003e\n          \u003cp class=\"bs\"\u003eAmount announced at launch\u003c/p\u003e\n          \u003cdiv class=\"rows\"\u003e\u003cdiv\u003e\u003cspan\u003eAI call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ min\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv\u003e\u003cspan\u003eAI voice reply\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ reply\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003c/div\u003e\n          \u003cul\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eOrder status and FAQs\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eReplies in about a second\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eGreat for high volume\u003c/li\u003e\u003c/ul\u003e\n        \u003c/div\u003e\n        \u003cdiv class=\"wu-mc best\"\u003e\u003cspan class=\"bt\"\u003eRecommended\u003c/span\u003e\n          \u003cdiv class=\"mi\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003ch4\u003eWhape Standard\u003c/h4\u003e\n          \u003cp class=\"tl\"\u003eThe best output for the price. Our pick for most teams.\u003c/p\u003e\n          \u003cdiv class=\"big\"\u003e₹XX\u003csmall\u003e / AI reply\u003c/small\u003e\u003c/div\u003e\n          \u003cp class=\"bs\"\u003eAmount announced at launch\u003c/p\u003e\n          \u003cdiv class=\"rows\"\u003e\u003cdiv\u003e\u003cspan\u003eAI call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ min\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv\u003e\u003cspan\u003eAI voice reply\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ reply\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003c/div\u003e\n          \u003cul\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eSupport chats with follow-ups\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eUnderstands your product data\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eNatural tone in replies\u003c/li\u003e\u003c/ul\u003e\n        \u003c/div\u003e\n        \u003cdiv class=\"wu-mc\"\u003e\n          \u003cdiv class=\"mi\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M6 3h12l4 6-10 12L2 9z\"/\u003e\u003cpath d=\"M2 9h20M9 3l3 6 3-6M12 21 9 9m3 12 3-12\"/\u003e\u003c/svg\u003e\u003c/div\u003e\n          \u003ch4\u003eWhape Pro\u003c/h4\u003e\n          \u003cp class=\"tl\"\u003eHighest quality for complex and sensitive conversations.\u003c/p\u003e\n          \u003cdiv class=\"big\"\u003e₹XX\u003csmall\u003e / AI reply\u003c/small\u003e\u003c/div\u003e\n          \u003cp class=\"bs\"\u003eAmount announced at launch\u003c/p\u003e\n          \u003cdiv class=\"rows\"\u003e\u003cdiv\u003e\u003cspan\u003eAI call\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ min\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003cdiv\u003e\u003cspan\u003eAI voice reply\u003c/span\u003e\u003cb\u003e₹XX \u003csmall\u003e/ reply\u003c/small\u003e\u003c/b\u003e\u003c/div\u003e\u003c/div\u003e\n          \u003cul\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eLong, multi-step conversations\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eHandles tricky questions\u003c/li\u003e\u003cli\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003cpath d=\"M5 12l5 5L20 7\"/\u003e\u003c/svg\u003eBest voice quality on calls\u003c/li\u003e\u003c/ul\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n      \u003cp class=\"wu-mnote\"\u003e\u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003ccircle cx=\"8\" cy=\"15\" r=\"4\"/\u003e\u003cpath d=\"M10.8 12.2 21 2M16 7l3 3M14 9l2 2\"/\u003e\u003c/svg\u003eUsing your own API key? You only pay the message fee, and your provider bills the AI usage.\u003c/p\u003e\n    \u003c/div\u003e\n\n    \u003cdiv class=\"wu-foot\"\u003e\n      \u003ca class=\"wu-btn\" href=\"#notify\"\u003eGet notified\n        \u003csvg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"\u003e\u003cpath d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/\u003e\u003cpath d=\"M10.3 21a1.9 1.9 0 0 0 3.4 0\"/\u003e\u003c/svg\u003e\n      \u003c/a\u003e\n      \n    \u003c/div\u003e\n  \u003c/div\u003e\n\u003c/section\u003e";
+const UPCOMING_HTML = `<section class="wu" id="upcoming">
+  <div class="wu-wrap">
+    <p class="wu-eyebrow">On the roadmap · 9 upcoming features</p>
+    <h2 class="wu-title">More than messages. <em>Coming soon to Whape.</em></h2>
+    <p class="wu-sub">Nine new tools built for your WhatsApp workflow — from calling and AI replies to CRM chats, team inbox, broadcasts, and communities.</p>
+    <div class="wu-pricing-note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+      <span>Pricing is per message. Amounts are announced at launch.</span>
+    </div>
+
+    <nav class="wu-strip" aria-label="Upcoming roadmap features">
+      <a href="#wu-calling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>1. WhatsApp calling</a>
+      <a href="#wu-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>2. AI replies</a>
+      <a href="#wu-key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 21 2M16 7l3 3M14 9l2 2"/></svg>3. Your API key</a>
+      <a href="#wu-aicall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>4. AI calling</a>
+      <a href="#wu-voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>5. Voice notes</a>
+      <a href="#wu-crm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>6. CRM chats</a>
+      <a href="#wu-team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>7. Team</a>
+      <a href="#wu-broadcast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>8. Broadcast</a>
+      <a href="#wu-community"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M10.4 7.6 6.6 16.4M13.6 7.6l3.8 8.8M8 19h8"/></svg>9. Community</a>
+    </nav>
+
+    <div class="wu-list">
+      <article id="wu-calling" class="wu-row">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">01 / 09</span>
+          </div>
+          <h3>WhatsApp calling, <em>through the same API.</em></h3>
+          <p>Make and receive WhatsApp voice calls directly through your existing Whape API — no separate telephony provider required.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Place outbound calls and accept inbound calls from one API</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Receive live call events (ringing, answered, missed) on your webhook</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Keep call logs right inside the customer's WhatsApp thread</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">POST /api/v1/calls</span>
+          </div>
+          <div class="wu-call-grid">
+            <div class="wu-card-dark">
+              <div class="wu-call-top">
+                <div class="wu-call-av">W</div>
+                <div class="wu-call-title">
+                  <b>Whape Store</b>
+                  <small>WhatsApp voice call · Ringing</small>
+                </div>
+              </div>
+              <div class="wu-call-btns">
+                <span class="wu-call-btn no">Decline</span>
+                <span class="wu-call-btn ok">Accept</span>
+              </div>
+            </div>
+            <div class="wu-card">
+              <div class="wu-call-log">
+                <span class="wu-call-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3l1.7 5-2 2a16 16 0 0 0 6 6l2-2 5 1.7z"/></svg></span>
+                <div><b>Voice call · Answered</b><small>Incoming · 0:48 · Order #4821</small></div>
+              </div>
+              <div class="wu-call-log">
+                <span class="wu-call-dot red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+                <div><b>Missed call · Callback sent</b><small>Webhook event dispatched</small></div>
+              </div>
+            </div>
+          </div>
+          <div class="wu-mono-line"><b>webhook:</b> {"event":"call.answered","to":"+919876543210","duration":48}</div>
+        </div>
+      </article>
+
+      <article id="wu-ai" class="wu-row flip">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">02 / 09</span>
+          </div>
+          <h3>AI replies, <em>with human handover.</em></h3>
+          <p>Automatically reply using the owner's custom prompt, business FAQs, and live order data — and hand over to a human whenever needed.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Follows the owner's prompt and tone guidelines</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Answers from your FAQs and live order status data</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Instant human handover when a customer asks for an agent</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">Prompt + FAQs + Orders</span>
+          </div>
+          <div class="wu-prompt-bar">
+            <span class="wu-chip">Owner prompt active</span>
+            <span class="wu-chip neutral">24 FAQs loaded</span>
+            <span class="wu-chip neutral">Order lookup linked</span>
+          </div>
+          <div class="wu-card-wa">
+            <div class="wu-wa-head">
+              <div class="wu-wa-av">W</div>
+              <div class="wu-wa-meta"><b>Whape Support</b><small>AI replies enabled</small></div>
+              <span class="wu-chip">Auto-reply</span>
+            </div>
+            <div class="wu-wa-body">
+              <div class="wu-msg">Where is my order #4821? And can I change the delivery address?<span class="wu-msg-time">9:40 AM</span></div>
+              <div class="wu-msg out">Order #4821 shipped today and arrives Thursday by 6 PM. To update your address, I'm connecting you to our team now.<span class="wu-msg-time">9:40 AM</span></div>
+              <div class="wu-handover">
+                <span><strong>Human handover</strong> · Assigned to Priya</span>
+                <span class="wu-chip neutral">AI paused</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-key" class="wu-row">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 21 2M16 7l3 3M14 9l2 2"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">03 / 09</span>
+          </div>
+          <h3>Your API key, <em>your choice of model.</em></h3>
+          <p>Bring your own AI provider key and choose the exact model you want to run. Keep full control over your provider billing and model quality.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Add your own OpenAI, Anthropic, or Gemini API key</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Pick or switch models anytime per workspace</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Stored encrypted; Whape only charges the message fee</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual dark">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">BYOK · Encrypted</span>
+          </div>
+          <div>
+            <div class="wu-klabel">// provider api key</div>
+            <div class="wu-kin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <span data-wu-key-mask>sk-proj-••••••••••••a91f</span>
+            </div>
+            <div class="wu-models-pick" role="group" aria-label="Choose sample AI model">
+              <button type="button" class="wu-model-btn active" data-wu-model="gpt-4o-mini" data-wu-mask="sk-proj-••••••••••••a91f">OpenAI · gpt-4o-mini</button>
+              <button type="button" class="wu-model-btn" data-wu-model="claude-sonnet-4" data-wu-mask="sk-ant-••••••••••••c42b">Anthropic · claude-sonnet</button>
+              <button type="button" class="wu-model-btn" data-wu-model="gemini-2.5-flash" data-wu-mask="AIzaSy••••••••••••8xQ">Gemini · 2.5-flash</button>
+            </div>
+            <div class="wu-key-foot">
+              <span>Active model: <strong data-wu-selected-model>gpt-4o-mini</strong></span>
+              <span class="wu-chip dark">AES-256 encrypted</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-aicall" class="wu-row flip">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">04 / 09</span>
+          </div>
+          <h3>AI calling, <em>incoming and outgoing.</em></h3>
+          <p>Let an AI voice assistant answer incoming customer calls 24/7 and place outgoing calls for order confirmations, reminders, and follow-ups.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Answers incoming WhatsApp calls automatically with zero wait</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Places outgoing confirmation and appointment reminder calls</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Delivers a short call summary straight to chat after hang-up</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">Incoming · Outgoing AI</span>
+          </div>
+          <div class="wu-card-dark">
+            <div class="wu-call-top">
+              <div class="wu-call-av">AI</div>
+              <div class="wu-call-title">
+                <b>Whape Voice Agent</b>
+                <small>Live call · 01:12 · Outgoing COD check</small>
+              </div>
+              <span class="wu-chip dark" style="margin-left:auto">Live</span>
+            </div>
+            <div class="wu-ai-wave" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="wu-transcript">
+              <div class="wu-tr-line"><small>Whape AI</small>Hi Rahul, calling to confirm your cash-on-delivery order #4821 for today.</div>
+              <div class="wu-tr-line me"><small>Customer</small>Yes, please deliver after 5 PM.</div>
+            </div>
+          </div>
+          <div class="wu-summary-box">
+            <b>Post-call summary</b>
+            Order #4821 confirmed by customer. Delivery slot updated to 5–7 PM.
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-voice" class="wu-row">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">05 / 09</span>
+          </div>
+          <h3>Voice notes, <em>sent and received.</em></h3>
+          <p>Send voice notes through the API and receive customer voice notes cleanly — with automatic text transcripts for your team or AI.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Send voice notes directly from your app or API</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Receive incoming voice notes with audio URL and transcript</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Reply with text or a matching voice note</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">Audio + transcript</span>
+          </div>
+          <div class="wu-card-wa">
+            <div class="wu-wa-head">
+              <div class="wu-wa-av soft">R</div>
+              <div class="wu-wa-meta"><b>Rohan Verma</b><small>Voice notes</small></div>
+            </div>
+            <div class="wu-wa-body">
+              <div class="wu-msg">
+                <div class="wu-vn" data-wu-vn>
+                  <button type="button" class="wu-vn-play" aria-label="Toggle sample voice note">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
+                  <div class="wu-vn-bars" aria-hidden="true">
+                    <span style="height:6px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span><span style="height:20px"></span><span style="height:14px"></span><span style="height:8px"></span><span style="height:16px"></span><span style="height:11px"></span><span style="height:19px"></span><span style="height:10px"></span><span style="height:7px"></span><span style="height:15px"></span><span style="height:9px"></span>
+                  </div>
+                  <span class="wu-vn-dur">0:08</span>
+                </div>
+                <div class="wu-vn-tr"><small>Transcript</small>"Can you send the invoice on WhatsApp before 6 PM?"</div>
+                <span class="wu-msg-time">10:12 AM</span>
+              </div>
+              <div class="wu-msg out">
+                <div class="wu-vn" data-wu-vn>
+                  <button type="button" class="wu-vn-play" aria-label="Toggle sample reply voice note">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
+                  <div class="wu-vn-bars" aria-hidden="true">
+                    <span style="height:8px"></span><span style="height:16px"></span><span style="height:11px"></span><span style="height:20px"></span><span style="height:15px"></span><span style="height:9px"></span><span style="height:17px"></span><span style="height:12px"></span><span style="height:19px"></span><span style="height:8px"></span><span style="height:14px"></span><span style="height:10px"></span><span style="height:13px"></span><span style="height:7px"></span>
+                  </div>
+                  <span class="wu-vn-dur">0:11</span>
+                </div>
+                <span class="wu-msg-time">10:12 AM · Voice reply</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-crm" class="wu-row flip">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">06 / 09</span>
+          </div>
+          <h3>CRM chats, <em>with product photos and customer details.</em></h3>
+          <p>Connect your WhatsApp number, pick your business type, upload product photos and prices, auto-reply with the right photo, and view every customer's details alongside the chat.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Connect WhatsApp and pick your business type in minutes</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Add product photos and prices so Whape auto-replies with the right photo</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>See customer details, order history, and tags right next to the chat</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">WhatsApp Connected</span>
+          </div>
+          <div class="wu-crm-top">
+            <span class="wu-chip">WhatsApp · +91 98765 00112</span>
+            <span class="wu-chip neutral">Business type: Apparel Store</span>
+          </div>
+          <div class="wu-card-wa">
+            <div class="wu-wa-body">
+              <div class="wu-msg">Do you have the olive linen shirt in size L?<span class="wu-msg-time">11:04 AM</span></div>
+              <div class="wu-msg out">
+                Yes! Here is our Olive Linen Shirt in size L — ready to ship:
+                <div class="wu-prod-card">
+                  <div class="wu-prod-thumb" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+                  </div>
+                  <div class="wu-prod-info">
+                    <b>Olive Linen Shirt · Size L</b>
+                    <span>₹1,499</span>
+                    <small>Auto-matched from product catalog</small>
+                  </div>
+                </div>
+                <span class="wu-msg-time">11:04 AM</span>
+              </div>
+            </div>
+          </div>
+          <div class="wu-cust-strip">
+            <div><small>Customer</small><b>Ananya Nair</b></div>
+            <div><small>Location</small><b>Kochi, IN</b></div>
+            <div><small>Past Orders</small><b>3 · Repeat VIP</b></div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-team" class="wu-row">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">07 / 09</span>
+          </div>
+          <h3>Team inbox, <em>assign work by phone number.</em></h3>
+          <p>Admins add team members directly by phone number and assign customer chats or orders to the right person without sharing one phone.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Admin adds staff members using their phone number</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Assign chats and follow-ups to sales or support agents</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Track who is handling each customer in one view</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">3 team members</span>
+          </div>
+          <div class="wu-card">
+            <div class="wu-team-add">
+              <span>+91 98765 43210</span>
+              <b>+ Add member</b>
+            </div>
+            <div class="wu-team-list">
+              <div class="wu-member">
+                <div class="wu-wa-av">S</div>
+                <div class="wu-member-info"><b>Sarang (You)</b><small>+91 98470 11223 · Full access</small></div>
+                <span class="wu-role admin">Admin</span>
+              </div>
+              <div class="wu-member">
+                <div class="wu-wa-av green">P</div>
+                <div class="wu-member-info"><b>Priya Menon</b><small>+91 98470 44556 · Assigned: Order #4821</small></div>
+                <span class="wu-role">Support · 4 chats</span>
+              </div>
+              <div class="wu-member">
+                <div class="wu-wa-av soft">A</div>
+                <div class="wu-member-info"><b>Arjun Das</b><small>+91 98470 77889 · Assigned: Wholesale leads</small></div>
+                <span class="wu-role">Sales · 6 chats</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-broadcast" class="wu-row flip">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">08 / 09</span>
+          </div>
+          <h3>Broadcasts, <em>safe and opted-in only.</em></h3>
+          <p>Reach opted-in customers with clear previews before sending, automatic STOP opt-out handling, and built-in daily sending limits.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Sends to opted-in customers only</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Live message preview before you hit send</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Automatic STOP to unsubscribe plus safe daily send limits</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">Campaign preview</span>
+          </div>
+          <div class="wu-card">
+            <div class="wu-bc-meta">
+              <span class="wu-chip">Opted-in only · 180 contacts</span>
+              <span class="wu-chip neutral">STOP auto-unsubscribe</span>
+            </div>
+            <div class="wu-card-wa">
+              <div class="wu-wa-body">
+                <div class="wu-msg out">
+                  <strong>Weekend Restock Live</strong><br />
+                  Our Linen Collection is back in stock in all sizes. Order directly on WhatsApp.<br /><br />
+                  <span style="color:#667781;font-size:11.5px;">Reply STOP anytime to unsubscribe.</span>
+                  <span class="wu-msg-time">Preview · Ready to send</span>
+                </div>
+              </div>
+            </div>
+            <div class="wu-meter-wrap">
+              <div class="wu-meter-top">
+                <span>Daily broadcast limit</span>
+                <b>180 / 500 used</b>
+              </div>
+              <div class="wu-meter" aria-label="180 of 500 daily limit used"><span></span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article id="wu-community" class="wu-row">
+        <div class="wu-copy">
+          <div class="wu-head">
+            <div class="wu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M10.4 7.6 6.6 16.4M13.6 7.6l3.8 8.8M8 19h8"/></svg></div>
+            <span class="wu-badge"><i></i>Coming soon</span>
+            <span class="wu-num">09 / 09</span>
+          </div>
+          <h3>Community, <em>share every new arrival.</em></h3>
+          <p>Create your own WhatsApp community, invite buyers with a single link, and post new arrivals where your loyal customers already hang out.</p>
+          <ul class="wu-points">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Create and manage your brand community from Whape</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Invite customers with one shareable link</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Post new arrivals and store announcements in seconds</li>
+          </ul>
+          <p class="wu-row-price">Pricing is per message. Amounts are announced at launch.</p>
+        </div>
+        <div class="wu-visual">
+          <div class="wu-sample-bar">
+            <span class="wu-sample-tag">Sample data</span>
+            <span class="wu-sample-meta">312 members</span>
+          </div>
+          <div class="wu-card">
+            <div class="wu-wa-head" style="padding:0 0 12px;border-bottom:1px solid var(--line);margin-bottom:12px;">
+              <div class="wu-wa-av green">C</div>
+              <div class="wu-wa-meta"><b>Whape Store VIP Community</b><small>Announcements · New Arrivals</small></div>
+              <span class="wu-chip">Active</span>
+            </div>
+            <div class="wu-invite-box">
+              <code data-wu-invite-link>https://chat.whatsapp.com/sample-whape-vip</code>
+              <button type="button" class="wu-copy-btn" data-wu-copy-invite>Copy link</button>
+            </div>
+            <div class="wu-comm-post">
+              <div class="wu-msg out">
+                <strong>New Arrival · Summer Drop</strong><br />
+                12 fresh linen styles just landed. Tap to view photos and prices in chat.
+                <span class="wu-msg-time">Posted to 312 members · Just now</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="wu-foot">
+      <p><strong>Pricing is per message.</strong> Amounts are announced at launch.</p>
+      <a class="wu-btn" href="#upcoming">
+        Back to top of roadmap
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </a>
+    </div>
+  </div>
+</section>`;
 
 export default function UpcomingFeaturesSection() {
   const hostRef = useRef(null);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || typeof IntersectionObserver === 'undefined') return;
+    if (!host) return;
     const root = host.querySelector('#upcoming');
     if (!root) return;
-    root.classList.add('wu--js');
-    const items = root.querySelectorAll('.wu-row, .wu-models > *, .wu-mc, .wu-strip');
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+
+    const cleanups = [];
+
+    // 1. Progressive scroll reveal
+    let io = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      root.classList.add('wu--js');
+      const items = root.querySelectorAll('.wu-row, .wu-strip');
+      io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in');
+              io.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08 }
+      );
+      items.forEach((el) => {
+        el.classList.add('wu-rv');
+        io.observe(el);
       });
-    }, { threshold: 0.12 });
-    items.forEach((el) => { el.classList.add('wu-rv'); io.observe(el); });
-    return () => io.disconnect();
+    }
+
+    // 2. Smooth scroll & active roadmap jump link
+    const navLinks = root.querySelectorAll('.wu-strip a[href^="#wu-"]');
+    navLinks.forEach((link) => {
+      const onClick = (e) => {
+        const target = root.querySelector(link.getAttribute('href'));
+        if (!target) return;
+        e.preventDefault();
+        navLinks.forEach((a) => a.classList.remove('is-active'));
+        link.classList.add('is-active');
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      link.addEventListener('click', onClick);
+      cleanups.push(() => link.removeEventListener('click', onClick));
+    });
+
+    // 3. Interactive sample model picker (Your API key preview)
+    const modelBtns = root.querySelectorAll('[data-wu-model]');
+    const modelOut = root.querySelector('[data-wu-selected-model]');
+    const keyMask = root.querySelector('[data-wu-key-mask]');
+    modelBtns.forEach((btn) => {
+      const onClick = () => {
+        modelBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (modelOut) modelOut.textContent = btn.getAttribute('data-wu-model') || '';
+        if (keyMask) keyMask.textContent = btn.getAttribute('data-wu-mask') || '';
+      };
+      btn.addEventListener('click', onClick);
+      cleanups.push(() => btn.removeEventListener('click', onClick));
+    });
+
+    // 4. Interactive sample voice note Play/Pause toggle
+    const playBtns = root.querySelectorAll('[data-wu-vn] .wu-vn-play');
+    playBtns.forEach((btn) => {
+      const onClick = () => {
+        const wrap = btn.closest('[data-wu-vn]');
+        if (!wrap) return;
+        const playing = wrap.classList.toggle('is-playing');
+        btn.innerHTML = playing
+          ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+      };
+      btn.addEventListener('click', onClick);
+      cleanups.push(() => btn.removeEventListener('click', onClick));
+    });
+
+    // 5. Interactive sample Community invite link copy button
+    const copyBtn = root.querySelector('[data-wu-copy-invite]');
+    const inviteEl = root.querySelector('[data-wu-invite-link]');
+    if (copyBtn && inviteEl) {
+      let timerId = null;
+      const onClick = () => {
+        const text = inviteEl.textContent || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        copyBtn.textContent = 'Copied';
+        clearTimeout(timerId);
+        timerId = setTimeout(() => {
+          copyBtn.textContent = 'Copy link';
+        }, 1800);
+      };
+      copyBtn.addEventListener('click', onClick);
+      cleanups.push(() => {
+        copyBtn.removeEventListener('click', onClick);
+        clearTimeout(timerId);
+      });
+    }
+
+    return () => {
+      if (io) io.disconnect();
+      cleanups.forEach((fn) => fn());
+    };
   }, []);
 
   return <div ref={hostRef} dangerouslySetInnerHTML={{ __html: UPCOMING_HTML }} />;
