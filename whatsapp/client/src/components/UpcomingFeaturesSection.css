@@ -9,10 +9,12 @@
   --tint: #d9f5e5;
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: wu;
   background: #fff;
   color: var(--ink);
   font-family: 'Inter', system-ui, sans-serif;
-  padding: 96px 24px 64px;
+  padding: 84px 24px 64px;
 }
 
 .wu *,
@@ -23,7 +25,7 @@
 
 .wu-wrap {
   position: relative;
-  max-width: 1200px;
+  max-width: 1160px;
   margin: 0 auto;
   z-index: 1;
 }
@@ -41,16 +43,16 @@
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
-  margin: 0 0 20px;
+  margin: 0 0 18px;
 }
 
 .wu-title {
-  font-size: clamp(36px, 6vw, 68px);
-  line-height: 1.02;
+  font-size: clamp(32px, 5.2vw, 62px);
+  line-height: 1.04;
   letter-spacing: -0.035em;
   font-weight: 800;
   margin: 0;
-  max-width: 820px;
+  max-width: 800px;
 }
 
 .wu-title em {
@@ -60,26 +62,26 @@
 }
 
 .wu-sub {
-  margin: 22px 0 0;
+  margin: 20px 0 0;
   max-width: 560px;
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.6;
   color: var(--body);
 }
 
 /* Roadmap jump strip (all 9 features) */
 .wu-strip {
-  margin-top: 34px;
+  margin-top: 30px;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 9px;
 }
 
 .wu-strip a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 15px 9px 12px;
+  gap: 7px;
+  padding: 8px 14px 8px 11px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
@@ -111,16 +113,20 @@
 /* Feature rows */
 .wu-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 64px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(32px, 4.5vw, 60px);
   align-items: center;
-  padding: 76px 0;
+  padding: 68px 0;
   border-top: 1px solid var(--line);
   scroll-margin-top: 72px;
 }
 
+.wu-row > * {
+  min-width: 0;
+}
+
 .wu-row:first-of-type {
-  margin-top: 64px;
+  margin-top: 52px;
 }
 
 .wu-row.flip .wu-copy {
@@ -130,12 +136,13 @@
 .wu-head {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .wu-icon {
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
   border-radius: 13px;
   background: var(--tint);
   color: var(--green-d);
@@ -145,8 +152,8 @@
 }
 
 .wu-icon svg {
-  width: 23px;
-  height: 23px;
+  width: 22px;
+  height: 22px;
 }
 
 .wu-badge {
@@ -176,11 +183,11 @@
 }
 
 .wu-copy h3 {
-  font-size: clamp(28px, 3.6vw, 40px);
+  font-size: clamp(26px, 3.2vw, 38px);
   letter-spacing: -0.03em;
-  line-height: 1.1;
+  line-height: 1.12;
   font-weight: 800;
-  margin: 24px 0 12px;
+  margin: 22px 0 12px;
 }
 
 .wu-copy h3 em {
@@ -191,7 +198,7 @@
 
 .wu-copy > p {
   margin: 0;
-  font-size: 16px;
+  font-size: 15.5px;
   line-height: 1.6;
   color: var(--body);
   max-width: 430px;
@@ -207,28 +214,30 @@
 
 .wu-points li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   font-size: 14.5px;
+  line-height: 1.45;
   color: #3d3c37;
 }
 
 .wu-points svg {
   width: 16px;
   height: 16px;
+  margin-top: 2px;
   color: var(--green-d);
   flex: none;
   transition: transform 0.2s;
 }
 
 .wu-points li:hover svg {
-  transform: scale(1.2);
+  transform: scale(1.18);
 }
 
 /* Subtle sample data label */
 .wu-sample {
   display: inline-block;
-  margin-top: 14px;
+  margin-top: 16px;
   align-self: center;
   font-family: 'JetBrains Mono', monospace;
   font-size: 10px;
@@ -237,7 +246,7 @@
   color: var(--muted);
   background: #fff;
   border: 1px solid var(--line);
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
 }
 
@@ -254,12 +263,13 @@
   position: relative;
   background: var(--soft);
   border-radius: 22px;
-  padding: 40px 34px 28px;
-  min-height: 330px;
+  padding: 36px 28px 24px;
+  min-height: 290px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   overflow: hidden;
+  width: 100%;
 }
 
 .wu-visual > * {
@@ -277,17 +287,17 @@
 }
 
 .wu-shape.a {
-  width: 150px;
-  height: 150px;
-  top: -50px;
-  right: -40px;
+  width: 140px;
+  height: 140px;
+  top: -48px;
+  right: -36px;
 }
 
 .wu-shape.b {
-  width: 70px;
-  height: 70px;
-  bottom: 24px;
-  left: -24px;
+  width: 66px;
+  height: 66px;
+  bottom: 20px;
+  left: -20px;
   opacity: 0.7;
 }
 
@@ -297,14 +307,16 @@
   border-radius: 16px;
   padding: 18px;
   box-shadow: 0 12px 30px -18px rgba(26, 26, 24, 0.25);
+  width: 100%;
+  min-width: 0;
 }
 
-/* Realistic WhatsApp phone mockups (past UI) */
+/* Realistic WhatsApp phone mockups (past UI, fixed proportions & no overlaps) */
 .wu-visual.calls,
 .wu-visual.aic,
 .wu-visual.vnv {
-  padding: 0;
-  min-height: 520px;
+  padding: 8px 0 0;
+  min-height: 0;
   align-items: center;
   justify-content: center;
   background: none;
@@ -312,33 +324,71 @@
   overflow: visible;
 }
 
+/* Clean chip row above solo phones — never overlaps phone header */
+.wu-tips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.wu-tip {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px 6px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  box-shadow: 0 8px 20px -14px rgba(26, 26, 24, 0.3);
+  white-space: nowrap;
+}
+
+.wu-tip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  flex: none;
+}
+
+/* Dual-phone wrapper (exact dimensions so scaling never causes overlap or clipping) */
 .wu-stage {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 28px 0 8px;
+  padding: 14px 0 38px;
+  width: 100%;
+}
+
+.wu-visual.vnv .wu-stage {
+  padding: 8px 0 12px;
 }
 
 .wu-ph {
   position: relative;
   flex: none;
-  width: 236px;
-  height: 472px;
-  border-radius: 36px;
+  width: 224px;
+  height: 448px;
+  border-radius: 34px;
   background: #0d0d0c;
   padding: 8px;
-  box-shadow: 0 40px 60px -30px rgba(26, 26, 24, 0.45), 0 0 0 1.5px #2a2a27 inset;
+  box-shadow: 0 36px 54px -28px rgba(26, 26, 24, 0.42), 0 0 0 1.5px #2a2a27 inset;
 }
 
 .wu-ph::before {
   content: '';
   position: absolute;
-  top: 14px;
+  top: 13px;
   left: 50%;
   transform: translateX(-50%);
-  width: 62px;
-  height: 16px;
+  width: 58px;
+  height: 15px;
   border-radius: 10px;
   background: #0d0d0c;
   z-index: 5;
@@ -346,32 +396,39 @@
 
 .wu-ph.p1 {
   z-index: 2;
-  transform: rotate(-4deg) translateY(-6px);
+  transform: rotate(-3.5deg);
   animation: wu-fl 6s ease-in-out infinite;
 }
 
 .wu-ph.p2 {
   z-index: 1;
-  margin-left: -46px;
-  transform: rotate(4deg) translateY(24px);
+  margin-left: -40px;
+  margin-top: 22px;
+  transform: rotate(3.5deg);
   animation: wu-fl 6s ease-in-out -3s infinite;
 }
 
 .wu-ph.solo {
-  transform: rotate(2deg);
+  width: 254px;
+  height: 428px;
+  transform: rotate(1.5deg);
   animation: wu-fl 6s ease-in-out infinite;
+}
+
+.wu-ph.solo.tilt-l {
+  transform: rotate(-1.5deg);
 }
 
 @keyframes wu-fl {
   0%, 100% { translate: 0 0; }
-  50% { translate: 0 -10px; }
+  50% { translate: 0 -8px; }
 }
 
 .wu-scr {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 29px;
+  border-radius: 27px;
   overflow: hidden;
   font-family: 'Inter', system-ui, sans-serif;
 }
@@ -379,23 +436,24 @@
 .wu-stat {
   display: flex;
   justify-content: space-between;
-  padding: 12px 20px 0;
-  font-size: 10.5px;
+  padding: 11px 18px 0;
+  font-size: 10px;
   font-weight: 600;
 }
 
 .wu-vbadge {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #25d366;
   display: grid;
   place-items: center;
+  flex: none;
 }
 
 .wu-vbadge svg {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 /* Real WhatsApp call screens (flat dark — no gradient) */
@@ -419,24 +477,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 0;
+  padding: 10px 14px 0;
 }
 
 .rc-top svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: #e9edef;
 }
 
 .rc-top .sp {
-  width: 18px;
+  width: 16px;
 }
 
 .rc-enc {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 9.5px;
   color: #9bb4ac;
 }
 
@@ -447,9 +505,9 @@
 }
 
 .rc-name {
-  margin-top: 14px;
+  margin-top: 12px;
   text-align: center;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -460,18 +518,18 @@
 .rc-sub {
   margin-top: 3px;
   text-align: center;
-  font-size: 13px;
+  font-size: 12px;
   color: #9bb4ac;
   font-variant-numeric: tabular-nums;
 }
 
 .rc-ai {
   align-self: center;
-  margin-top: 8px;
+  margin-top: 7px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
   color: #7ff0ab;
   background: #173a2c;
@@ -488,28 +546,29 @@
   flex: 1;
   display: grid;
   place-items: center;
+  min-height: 96px;
 }
 
 .rc-av {
   position: relative;
-  width: 106px;
-  height: 106px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
   background: #1a1a18;
   color: #fff;
   display: grid;
   place-items: center;
-  font-size: 44px;
+  font-size: 38px;
   font-weight: 700;
   box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08);
 }
 
 .rc-av .aib {
   position: absolute;
-  right: 2px;
-  bottom: 4px;
-  width: 30px;
-  height: 30px;
+  right: 0;
+  bottom: 2px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #25d366;
   color: #0b141a;
@@ -519,44 +578,44 @@
 }
 
 .rc-av .aib svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .rc-chips {
   display: flex;
   justify-content: center;
   gap: 8px;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
 }
 
 .rc-chips span {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #d5dde1;
   background: #1a352c;
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 5px 11px;
 }
 
 .wu-cbtns {
   display: flex;
   justify-content: space-around;
-  padding: 0 24px 28px;
+  padding: 0 20px 24px;
 }
 
 .wu-cb {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 11px;
   color: #d5e2dc;
 }
 
 .wu-cb em {
   font-style: normal;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -564,8 +623,8 @@
 }
 
 .wu-cb em svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .wu-cb.no em {
@@ -582,8 +641,8 @@
 
 .rc-panel {
   background: #1f2c34;
-  border-radius: 24px 24px 0 0;
-  padding: 6px 14px 24px;
+  border-radius: 22px 22px 0 0;
+  padding: 6px 12px 20px;
 }
 
 .rc-panel .hd {
@@ -593,8 +652,8 @@
 }
 
 .rc-panel .hd svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .rc-row {
@@ -604,8 +663,8 @@
 }
 
 .rc-row em {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: #2a3942;
   color: #e9edef;
@@ -615,8 +674,8 @@
 }
 
 .rc-row em svg {
-  width: 19px;
-  height: 19px;
+  width: 17px;
+  height: 17px;
 }
 
 .rc-row em.end {
@@ -628,25 +687,25 @@
 }
 
 .wu-caps {
-  margin: 0 12px 12px;
+  margin: 0 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .wu-cap {
-  max-width: 88%;
-  font-size: 10.5px;
-  line-height: 1.4;
-  padding: 7px 10px;
-  border-radius: 11px;
+  max-width: 90%;
+  font-size: 10px;
+  line-height: 1.35;
+  padding: 6px 9px;
+  border-radius: 10px;
   background: #18362c;
   color: #e4eee9;
 }
 
 .wu-cap small {
   display: block;
-  font-size: 9px;
+  font-size: 8.5px;
   color: #8fb3a2;
   margin-bottom: 1px;
 }
@@ -666,32 +725,32 @@
 
 .wu-cc .wu-stat {
   background: #fff;
-  padding-bottom: 6px;
+  padding-bottom: 5px;
 }
 
 .wu-ch {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   background: #fff;
-  padding: 6px 10px 9px;
+  padding: 5px 10px 8px;
   border-bottom: 1px solid #e9edef;
 }
 
 .wu-ch > svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   color: #54656f;
   flex: none;
 }
 
 .wu-chav {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #1a1a18;
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: grid;
   place-items: center;
@@ -708,34 +767,36 @@
 }
 
 .wu-chn b {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wu-chn small {
-  font-size: 9.5px;
+  font-size: 9px;
   color: #667781;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wu-chi {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: #54656f;
 }
 
-.wu-chi svg {
-  width: 15px;
-  height: 15px;
-}
-
 .wu-callbtn {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: #e7fbee;
   color: #128c4a;
@@ -744,37 +805,38 @@
 }
 
 .wu-callbtn svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   color: #128c4a;
 }
 
 .wu-body {
   flex: 1;
-  padding: 11px 10px;
+  padding: 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 7px;
+  overflow: hidden;
 }
 
 .wu-day {
   align-self: center;
-  font-size: 9px;
+  font-size: 8.5px;
   color: #54656f;
   background: #fff;
   border-radius: 7px;
-  padding: 3px 9px;
+  padding: 3px 8px;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
 }
 
 .wu-m {
-  max-width: 88%;
+  max-width: 90%;
   background: #fff;
   border-radius: 9px;
   border-top-left-radius: 2px;
   padding: 7px 9px 15px;
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.38;
   position: relative;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
 }
@@ -795,21 +857,21 @@
 }
 
 .wu-log {
-  max-width: 92%;
+  max-width: 94%;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: #fff;
   border-radius: 9px;
   border-top-left-radius: 2px;
-  padding: 8px 10px 14px;
+  padding: 7px 9px 14px;
   position: relative;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
 }
 
 .wu-log .ic {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #25d366;
   color: #fff;
@@ -823,18 +885,18 @@
 }
 
 .wu-log .ic svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .wu-log b {
   display: block;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .wu-log small {
-  font-size: 10px;
+  font-size: 9.5px;
   color: #667781;
 }
 
@@ -851,9 +913,9 @@
   background: #fff;
   border-radius: 9px;
   border-top-left-radius: 2px;
-  padding: 8px 10px 16px;
-  font-size: 11px;
-  line-height: 1.4;
+  padding: 7px 9px 15px;
+  font-size: 10.5px;
+  line-height: 1.38;
   position: relative;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
 }
@@ -865,7 +927,7 @@
   font-size: 9.5px;
   font-weight: 600;
   color: #128c4a;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .wu-sum .tg svg {
@@ -885,7 +947,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 8px 12px;
+  padding: 6px 8px 10px;
   background: #efeae2;
 }
 
@@ -893,24 +955,25 @@
   flex: 1;
   background: #fff;
   border-radius: 18px;
-  padding: 8px 12px;
-  font-size: 11px;
+  padding: 7px 11px;
+  font-size: 10.5px;
   color: #8696a0;
 }
 
 .wu-in span {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #25d366;
   display: grid;
   place-items: center;
   color: #fff;
+  flex: none;
 }
 
 .wu-in span svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 /* AI Replies floating chat */
@@ -920,7 +983,7 @@
 }
 
 .wu-bubble {
-  max-width: 85%;
+  max-width: 86%;
   font-size: 13.5px;
   line-height: 1.45;
   padding: 10px 13px;
@@ -983,10 +1046,12 @@
   background: #1f1f1d;
   border: 1px solid #2c2c29;
   border-radius: 10px;
-  padding: 14px;
+  padding: 13px 14px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   color: #e8e6df;
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .wu-kin svg {
@@ -998,13 +1063,15 @@
 
 .wu-kin .mask {
   color: #f2a28c;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .wu-kin .caret {
   width: 1.5px;
   height: 15px;
   background: var(--green);
+  flex: none;
   animation: wu-blink 1s steps(1) infinite;
 }
 
@@ -1015,7 +1082,7 @@
 .wu-krow {
   display: flex;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
   flex-wrap: wrap;
 }
 
@@ -1035,25 +1102,26 @@
   font-weight: 600;
 }
 
-/* Voice notes waveform */
+/* Voice notes waveform (clean fit inside 254px solo phone) */
 .wu-m.vnm {
   padding-bottom: 16px;
+  max-width: 92%;
 }
 
 .vn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .vn-av {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: #1a1a18;
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: grid;
   place-items: center;
@@ -1068,8 +1136,8 @@
   position: absolute;
   right: -3px;
   bottom: -3px;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #25d366;
   color: #fff;
@@ -1078,13 +1146,13 @@
 }
 
 .vn-av em svg {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 
 .vn-play {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: #667781;
   flex: none;
 }
@@ -1093,12 +1161,14 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .vn-wave {
   position: relative;
-  width: 88px;
-  height: 22px;
+  width: 84px;
+  height: 20px;
+  overflow: hidden;
 }
 
 .vn-wave .b {
@@ -1143,10 +1213,10 @@
 }
 
 .vn-tr {
-  margin-top: 7px;
-  padding-top: 6px;
+  margin-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid rgba(0, 0, 0, 0.08);
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.35;
   color: #3b4a54;
 }
@@ -1163,10 +1233,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 600;
   color: #128c4a;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .vn-tg svg {
@@ -1183,21 +1253,21 @@
   margin-left: 2px;
 }
 
-/* CRM product photo card inside phone + floating customer chip */
+/* CRM product photo card inside phone */
 .wu-crm-pic {
   margin: 5px 0 3px;
   border-radius: 7px;
   background: #f1fbf5;
   border: 1px solid #d9f5e5;
-  padding: 10px;
+  padding: 9px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .wu-crm-pic svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   color: #128c4a;
   flex: none;
 }
@@ -1215,7 +1285,7 @@
 }
 
 .wu-crm-meta {
-  margin-top: 6px;
+  margin-top: 4px;
   background: #fff;
   border-radius: 8px;
   padding: 7px 9px;
@@ -1223,6 +1293,7 @@
   color: #54656f;
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
 }
 
@@ -1230,46 +1301,12 @@
   color: #1a1a18;
 }
 
-/* Floating tip pill around phones */
-.wu-tip {
-  position: absolute;
-  z-index: 6;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 7px 13px 7px 10px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink);
-  box-shadow: 0 14px 28px -16px rgba(26, 26, 24, 0.35);
-  white-space: nowrap;
-}
-
-.wu-tip i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--green);
-}
-
-.wu-tip.top {
-  top: 16px;
-  left: 6px;
-}
-
-.wu-tip.bot {
-  bottom: 18px;
-  right: 6px;
-}
-
 /* Team floating card */
 .wu-team-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 9px 12px;
   border-radius: 10px;
@@ -1304,6 +1341,12 @@
   border-radius: 11px;
   border: 1px solid var(--line);
   background: #fff;
+  min-width: 0;
+}
+
+.wu-trow > div:not(.wu-tav) {
+  min-width: 0;
+  flex: 1;
 }
 
 .wu-tav {
@@ -1337,6 +1380,9 @@
   display: block;
   font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wu-trole {
@@ -1349,6 +1395,7 @@
   padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
+  flex: none;
 }
 
 /* Broadcast limit strip inside phone */
@@ -1417,7 +1464,7 @@
 
 .wu--js .wu-rv {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(22px);
   transition: opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -1426,20 +1473,89 @@
   transform: none;
 }
 
-/* Responsive — clean fit on phone screens */
-@media (max-width: 900px) {
+/* Container-aware sizing (works on BOTH landing page AND inside Workspace sidebar) */
+@container wu (max-width: 1060px) {
+  .wu-visual.calls .wu-stage,
+  .wu-visual.aic .wu-stage {
+    zoom: 0.86;
+  }
+}
+
+@container wu (max-width: 860px) {
   .wu {
-    padding: 64px 20px 48px;
+    padding: 60px 18px 48px;
   }
 
   .wu-row {
     grid-template-columns: 1fr;
-    gap: 32px;
-    padding: 52px 0;
+    gap: 28px;
+    padding: 48px 0;
   }
 
   .wu-row:first-of-type {
-    margin-top: 44px;
+    margin-top: 40px;
+  }
+
+  .wu-row.flip .wu-copy {
+    order: 0;
+  }
+
+  .wu-visual.calls .wu-stage,
+  .wu-visual.aic .wu-stage {
+    zoom: 0.92;
+  }
+}
+
+@container wu (max-width: 520px) {
+  .wu-visual {
+    padding: 24px 16px 18px;
+    min-height: 240px;
+  }
+
+  .wu-visual.calls .wu-stage,
+  .wu-visual.aic .wu-stage {
+    zoom: 0.76;
+  }
+
+  .wu-visual.vnv .wu-stage {
+    zoom: 0.92;
+  }
+
+  .wu-strip {
+    gap: 7px;
+  }
+
+  .wu-strip a {
+    font-size: 12.5px;
+    padding: 7px 11px 7px 9px;
+  }
+}
+
+@container wu (max-width: 390px) {
+  .wu-visual.calls .wu-stage,
+  .wu-visual.aic .wu-stage {
+    zoom: 0.66;
+  }
+
+  .wu-visual.vnv .wu-stage {
+    zoom: 0.84;
+  }
+}
+
+/* Standard viewport fallback for older browsers */
+@media (max-width: 900px) {
+  .wu {
+    padding: 60px 18px 48px;
+  }
+
+  .wu-row {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 48px 0;
+  }
+
+  .wu-row:first-of-type {
+    margin-top: 40px;
   }
 
   .wu-row.flip .wu-copy {
@@ -1449,48 +1565,16 @@
 
 @media (max-width: 600px) {
   .wu {
-    padding: 52px 16px 40px;
+    padding: 48px 14px 36px;
   }
 
   .wu-visual {
-    padding: 28px 18px 20px;
-    min-height: 260px;
+    padding: 24px 16px 18px;
+    min-height: 240px;
   }
 
-  .wu-visual.calls,
-  .wu-visual.aic {
-    min-height: 380px;
-  }
-
-  .wu-visual.vnv {
-    min-height: 410px;
-  }
-
-  .wu-visual.calls .wu-stage,
-  .wu-visual.aic .wu-stage {
-    transform: scale(0.72);
-    transform-origin: center;
-    margin: -56px 0;
-  }
-
-  .wu-visual.vnv .wu-stage {
-    transform: scale(0.84);
-    transform-origin: center;
-    margin: -24px 0;
-  }
-
-  .wu-tip {
-    font-size: 11px;
-    padding: 5px 10px 5px 8px;
-  }
-
-  .wu-strip {
-    gap: 8px;
-  }
-
-  .wu-strip a {
-    font-size: 12.5px;
-    padding: 8px 12px 8px 10px;
+  .wu-doodle {
+    display: none;
   }
 }
 

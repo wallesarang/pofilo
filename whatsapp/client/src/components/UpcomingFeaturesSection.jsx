@@ -248,9 +248,12 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
         </ul>
       </div>
       <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Business: Apparel Store</span>
+          <span class="wu-tip"><i></i>WhatsApp connected</span>
+        </div>
         <div class="wu-stage">
-          <span class="wu-tip top"><i></i>Business: Apparel Store</span>
-          <div class="wu-ph solo" style="transform:rotate(-2deg)"><div class="wu-scr wu-cc">
+          <div class="wu-ph solo tilt-l"><div class="wu-scr wu-cc">
             <div class="wu-stat"><span>11:04</span><span></span></div>
             <div class="wu-ch">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -272,7 +275,6 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
             </div>
             <div class="wu-in"><div>Message</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div>
           </div></div>
-          <span class="wu-tip bot"><i></i>WhatsApp connected</span>
         </div>
         <span class="wu-sample">Sample data</span>
       </div>
@@ -322,9 +324,12 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
         </ul>
       </div>
       <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Opted-in only</span>
+          <span class="wu-tip"><i></i>STOP to opt out</span>
+        </div>
         <div class="wu-stage">
-          <span class="wu-tip top"><i></i>Opted-in only</span>
-          <div class="wu-ph solo" style="transform:rotate(2deg)"><div class="wu-scr wu-cc">
+          <div class="wu-ph solo"><div class="wu-scr wu-cc">
             <div class="wu-stat"><span>12:10</span><span></span></div>
             <div class="wu-ch">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -363,8 +368,12 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
         </ul>
       </div>
       <div class="wu-visual vnv" aria-hidden="true">
+        <div class="wu-tips">
+          <span class="wu-tip"><i></i>Invite by link</span>
+          <span class="wu-tip"><i></i>312 members</span>
+        </div>
         <div class="wu-stage">
-          <div class="wu-ph solo" style="transform:rotate(-2deg)"><div class="wu-scr wu-cc">
+          <div class="wu-ph solo tilt-l"><div class="wu-scr wu-cc">
             <div class="wu-stat"><span>2:15</span><span></span></div>
             <div class="wu-ch">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -385,7 +394,6 @@ const UPCOMING_HTML = `<section class="wu" id="upcoming">
             </div>
             <div class="wu-in"><div>Announcements</div><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/></svg></span></div>
           </div></div>
-          <span class="wu-tip bot"><i></i>Invite by link</span>
         </div>
         <span class="wu-sample">Sample data</span>
       </div>
