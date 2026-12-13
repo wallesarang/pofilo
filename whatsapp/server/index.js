@@ -47,12 +47,16 @@ const allowedOrigins = [
     'http://localhost:5175',
     'http://localhost:3000',
     'https://5araang.in',
+    'https://www.5araang.in',
+    'https://admin.5araang.in',
     'https://wa.5araang.in',
     'https://wapi.5araang.in',
     'https://api.5araang.in',
     'https://whape.5araang.in',
+    'https://www.whape.5araang.in',
     'https://sms.5araang.in',
-    'https://qrwalla.in'
+    'https://qrwalla.in',
+    'https://www.qrwalla.in'
 ];
 
 app.use(cors({

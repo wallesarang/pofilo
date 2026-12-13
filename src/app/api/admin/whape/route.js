@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { Resend } from 'resend';
+import { isLoopbackOrPrivateIp, isExcludedAdminIp, normalizeIp } from '@/lib/getClientIp';
 
 const rawServerUrl = (process.env.WHAPE_SERVER_URL || '').trim();
 const WHAPE_SERVER_URL = (!rawServerUrl || rawServerUrl.toLowerCase().includes('wacapi'))
@@ -107,14 +108,20 @@ export async function GET() {
     if (kRes.status === 'fulfilled' && kRes.value.data) apiKeys = kRes.value.data;
     if (mRes.status === 'fulfilled' && mRes.value.data) messageLogs = mRes.value.data;
     if (vRes.status === 'fulfilled' && vRes.value.data) {
-      visits = (vRes.value.data || []).filter(v => {
-        if (!v) return false;
-        const ip = (v.ip || '').trim();
-        if (ip === '157.51.207.199' || ip === '127.0.0.1' || ip === '::1' || ip.startsWith('192.168.') || ip.startsWith('10.')) return false;
-        const p = (v.page || '').toLowerCase();
-        if (p.includes('@')) return false;
-        return true;
-      });
+      visits = (vRes.value.data || [])
+        .filter(v => {
+          if (!v) return false;
+          const ip = normalizeIp(v.ip || '');
+          if (ip && (isExcludedAdminIp(ip) || isLoopbackOrPrivateIp(ip))) return false;
+          const p = (v.page || '').toLowerCase();
+          if (p.includes('@')) return false;
+          return true;
+        })
+        .map(v => ({
+          ...v,
+          ip: normalizeIp(v.ip || ''),
+          createdAt: v.created_at,
+        }));
     }
     if (payRes.status === 'fulfilled' && payRes.value.data) payments = payRes.value.data;
     if (setRes.status === 'fulfilled' && setRes.value.data?.value) {

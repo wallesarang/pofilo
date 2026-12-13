@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { getContinent } from '@/lib/utils/continent';
 import { broadcastLiveVisitor } from '@/lib/realtimeBroadcast';
+import { getClientIp, isLoopbackOrPrivateIp } from '@/lib/getClientIp';
 
 export const runtime = 'edge';
 
@@ -52,23 +53,31 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const ua = request.headers.get('user-agent') || '';
-    const forwarded = request.headers.get('x-forwarded-for') || '';
-    const ip = forwarded.split(',')[0]?.trim() || request.headers.get('x-real-ip') || null;
+    const ip = getClientIp(request) || null;
 
-    let city = request.headers.get('x-vercel-ip-city') || null;
+    const cfCountry = request.headers.get('cf-ipcountry') || '';
+    const cfCity = request.headers.get('cf-ipcity') || '';
+    const vercelCountry = request.headers.get('x-vercel-ip-country') || '';
+    const vercelCity = request.headers.get('x-vercel-ip-city') || '';
+
+    let city = cfCountry ? (cfCity || null) : (vercelCity || null);
     let region = request.headers.get('x-vercel-ip-country-region') || null;
-    let country = request.headers.get('x-vercel-ip-country') || null;
+    let country = cfCountry || vercelCountry || null;
 
-    if (!city && ip && ip !== '127.0.0.1' && ip !== '::1') {
+    if (city) {
+      try { city = decodeURIComponent(city); } catch {}
+    }
+
+    if ((!city || !country) && ip && !isLoopbackOrPrivateIp(ip)) {
       try {
         const geo = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
           cache: 'no-store',
           signal: AbortSignal.timeout(1500),
         }).then((r) => r.json());
         if (geo?.success) {
-          city = geo.city || null;
-          region = geo.region || null;
-          country = geo.country || null;
+          if (!city) city = geo.city || null;
+          if (!region) region = geo.region || null;
+          if (!country) country = geo.country_code || geo.country || null;
         }
       } catch {
         // ignore geo lookup errors

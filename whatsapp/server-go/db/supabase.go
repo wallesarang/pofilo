@@ -525,3 +525,17 @@ func (s *Service) UpgradeUserPlan(userID, plan string, hasOwn bool) (*Profile, e
 	prof.DailyLimit = limit
 	return prof, nil
 }
+
+func (s *Service) RecordVisit(visit map[string]any) error {
+	if s.BaseURL == "" || s.APIKey == "" {
+		return nil
+	}
+	_, _, status, err := s.rest("POST", "/rest/v1/visits", []map[string]any{visit}, map[string]string{"Prefer": "return=minimal"})
+	if err != nil {
+		return err
+	}
+	if status >= 400 {
+		return fmt.Errorf("supabase visits insert failed with status %d", status)
+	}
+	return nil
+}

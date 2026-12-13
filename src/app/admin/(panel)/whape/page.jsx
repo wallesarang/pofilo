@@ -234,9 +234,11 @@ export default function WhapeAdminDashboard() {
 
   const filterValidVisit = (v) => {
     if (!v) return false;
-    const ip = (v.ip || '').trim();
-    if (!ip || ip === '157.51.207.199' || ip.includes('157.51.207.199') || ip === '::1' || ip === '127.0.0.1' || ip === 'localhost') return false;
-    if (ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return false;
+    const ip = (v.ip || '').trim().replace(/^::ffff:/i, '');
+    if (ip) {
+      if (ip === '157.51.207.199' || ip.includes('157.51.207.199') || ip === '::1' || ip === '127.0.0.1' || ip === 'localhost') return false;
+      if (ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return false;
+    }
     const page = (v.page || '').toLowerCase();
     if (page.includes('@') || page.includes('dev.whape') || page.includes('/api/')) return false;
     return true;

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { getContinent } from '@/lib/utils/continent';
 import { broadcastLiveVisitor } from '@/lib/realtimeBroadcast';
+import { getClientIp, isLoopbackOrPrivateIp, isExcludedAdminIp } from '@/lib/getClientIp';
 
 export const runtime = 'edge';
 
@@ -129,10 +130,7 @@ function detectSource(referrer, ua, utmSource) {
 }
 
 function isPrivateIP(ip) {
-  if (!ip) return true;
-  if (ip === '157.51.207.199') return true; // Admin IP excluded from tracking
-  return ip === '::1' || ip === '127.0.0.1' ||
-    ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.');
+  return isLoopbackOrPrivateIp(ip) || isExcludedAdminIp(ip);
 }
 
 function estimateDeviceFromGPU(gpu) {
@@ -159,10 +157,9 @@ export async function POST(request) {
     const { site, page, referrer, source, deviceModel: bodyDeviceModel, gpu: bodyGpu, search: bodySearch } = body;
     const rawUserAgent = request.headers.get('user-agent') || '';
     const originHeader = (request.headers.get('origin') || '').toLowerCase();
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-               request.headers.get('x-real-ip') || '';
+    const ip = getClientIp(request);
 
-    // Block all localhost, 127.0.0.1, and local development telemetry
+    // Block all localhost, 127.0.0.1, local development, and excluded admin telemetry
     const refLower = String(referrer || '').toLowerCase();
     const sourceLower = String(source || '').toLowerCase();
     const isLocalhostVisit =
@@ -171,20 +168,38 @@ export async function POST(request) {
       refLower.includes('localhost') ||
       refLower.includes('127.0.0.1') ||
       refLower.includes(':5173') ||
+      refLower.includes(':5175') ||
       refLower.includes(':3000') ||
       sourceLower === 'localhost' ||
-      isPrivateIP(ip);
+      (ip && isPrivateIP(ip));
 
     if (isLocalhostVisit) {
       return NextResponse.json({ ok: true, status: 'skipped_localhost' }, { headers: CORS_HEADERS });
     }
 
-    // Normalize page for QRWALLA visits so they are tagged as qrwalla.in/...
-    let normalizedPage = page || '/';
-    const isQrWalla = site === 'qrwalla' || originHeader.includes('qrwalla') || String(normalizedPage).startsWith('qrwalla.in');
-    if (isQrWalla && !String(normalizedPage).startsWith('qrwalla.in')) {
-      const cleanPath = String(normalizedPage).startsWith('/') ? normalizedPage : `/${normalizedPage}`;
+    // Normalize page for QRWALLA and Whape visits so site filters & admin tabs match reliably
+    let normalizedPage = String(page || '/').trim() || '/';
+    const pageLower = normalizedPage.toLowerCase();
+    const siteLower = String(site || '').toLowerCase();
+
+    const isQrWalla = siteLower === 'qrwalla' || originHeader.includes('qrwalla') || pageLower.startsWith('qrwalla.in');
+    const isWhape =
+      !isQrWalla &&
+      (siteLower === 'whape' ||
+        originHeader.includes('whape') ||
+        pageLower.includes('whape.5araang.in') ||
+        pageLower.includes('whape.dev'));
+
+    if (isQrWalla && !pageLower.startsWith('qrwalla.in')) {
+      const cleanPath = normalizedPage.startsWith('/') ? normalizedPage : `/${normalizedPage}`;
       normalizedPage = `qrwalla.in${cleanPath}`;
+    } else if (isWhape) {
+      let p = normalizedPage.replace(/^https?:\/\//i, '');
+      while (/^(www\.)?whape\.(5araang\.in|dev)(\/|$)/i.test(p)) {
+        p = p.replace(/^(www\.)?whape\.(5araang\.in|dev)/i, '');
+      }
+      if (!p.startsWith('/')) p = `/${p}`;
+      normalizedPage = `whape.5araang.in${p}`;
     }
 
     // Read Sec-CH-UA-Model header and clean quotes
@@ -221,21 +236,35 @@ export async function POST(request) {
       try { city = decodeURIComponent(city); } catch {}
     }
 
-    if (isPrivateIP(ip)) {
+    if (ip && isPrivateIP(ip)) {
       city = 'Localhost';
       country = 'Dev';
     } else if ((!country || !city) && ip) {
       try {
-        const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=status,city,countryCode`, { signal: AbortSignal.timeout(1500) });
-        if (geoRes.ok) {
-          const geo = await geoRes.json();
-          if (geo.status === 'success') {
+        const whoRes = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(1500) });
+        if (whoRes.ok) {
+          const geo = await whoRes.json();
+          if (geo && geo.success !== false) {
             if (!city && geo.city) city = geo.city;
-            if (!country && geo.countryCode) country = geo.countryCode;
+            if (!country && geo.country_code) country = geo.country_code;
           }
         }
-      } catch (err) {
-        // silently ignore external API failure
+      } catch {
+        // Fallback to ip-api below
+      }
+      if (!country || !city) {
+        try {
+          const geoRes = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,city,countryCode`, { signal: AbortSignal.timeout(1500) });
+          if (geoRes.ok) {
+            const geo = await geoRes.json();
+            if (geo.status === 'success') {
+              if (!city && geo.city) city = geo.city;
+              if (!country && geo.countryCode) country = geo.countryCode;
+            }
+          }
+        } catch {
+          // silently ignore external API failure
+        }
       }
     }
 
@@ -302,7 +331,7 @@ export async function POST(request) {
     // Runs on Edge Runtime (zero Vercel Node Fluid CPU) so admin dashboards update immediately without polling
     await broadcastLiveVisitor({
       ...visitData,
-      site: isQrWalla ? 'qrwalla' : site,
+      site: isQrWalla ? 'qrwalla' : isWhape ? 'whape' : (siteLower || 'portfolio'),
     });
 
     return NextResponse.json({ success: true }, { headers: CORS_HEADERS });

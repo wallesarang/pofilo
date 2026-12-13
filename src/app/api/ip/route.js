@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { getClientIp } from '@/lib/getClientIp';
 
 export const runtime = 'edge';
 
@@ -8,8 +9,7 @@ let cachedBlockedAt = 0;
 const CACHE_TTL_MS = 60 * 1000; // 60s in-memory cache per warm serverless instance
 
 export async function GET(request) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-             request.headers.get('x-real-ip') || '127.0.0.1';
+  const ip = getClientIp(request) || '127.0.0.1';
 
   const cacheHeaders = { 'Cache-Control': 'private, max-age=300' };
 

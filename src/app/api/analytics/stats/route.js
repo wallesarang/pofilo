@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { jwtVerify } from 'jose';
 import { supabase } from '@/lib/supabase';
 import { getContinent } from '@/lib/utils/continent';
+import { isLoopbackOrPrivateIp, isExcludedAdminIp, normalizeIp } from '@/lib/getClientIp';
 
 export const maxDuration = 10;
 
@@ -211,12 +212,10 @@ export async function GET(request) {
       query = query.ilike('page', 'qrwalla.in%');
     } else if (siteFilter === 'whape') {
       query = query
-        .or('page.ilike.%whape%,page.ilike.%5175%,page.ilike.%wapi%,page.ilike.%wacapi%')
+        .or('page.ilike.whape.5araang.in%,page.ilike.%whape%,page.ilike.%5175%,page.ilike.%wapi%,page.ilike.%wacapi%')
         .gte('created_at', '2026-11-19T00:00:00Z')
         .not('page', 'ilike', '%open-source%')
-        .not('page', 'ilike', '%about%')
         .not('page', 'ilike', '%projects%')
-        .not('page', 'ilike', '%contact%')
         .not('page', 'ilike', '%resume%');
     } else if (siteFilter === 'portfolio') {
       query = query
@@ -510,7 +509,7 @@ export async function GET(request) {
   }
 
   function cleanPageUrl(page) {
-    if (!page || typeof page !== 'string') return 'whape.5araang.in/';
+    if (!page || typeof page !== 'string') return siteFilter === 'whape' ? 'whape.5araang.in/' : '/';
     let p = page.replace('whape.dev', 'whape.5araang.in');
     if (p.includes('.vercel.app')) {
       const idx = p.lastIndexOf('.vercel.app');
@@ -524,14 +523,15 @@ export async function GET(request) {
   const mappedRecentVisits = (recentVisits || [])
     .filter(v => {
       if (!v) return false;
-      const ip = (v.ip || '').trim();
-      if (ip === '157.51.207.199' || ip === '127.0.0.1' || ip === '::1' || ip.startsWith('192.168.') || ip.startsWith('10.')) return false;
+      const ip = normalizeIp(v.ip || '');
+      if (ip && (isExcludedAdminIp(ip) || isLoopbackOrPrivateIp(ip))) return false;
       const p = (v.page || '').toLowerCase();
       if (p.includes('@')) return false;
       return true;
     })
     .map(v => ({
       ...v,
+      ip: normalizeIp(v.ip || ''),
       page: cleanPageUrl(v.page),
       city: safeDecode(v.city),
       country: safeDecode(v.country),

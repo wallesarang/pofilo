@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -35,16 +37,185 @@ var (
 )
 
 var allowedOrigins = map[string]bool{
-	"http://localhost:5173":   true,
-	"http://localhost:5175":   true,
-	"http://localhost:3000":   true,
-	"https://5araang.in":      true,
-	"https://wa.5araang.in":   true,
-	"https://wapi.5araang.in": true,
-	"https://api.5araang.in":  true,
-	"https://whape.5araang.in": true,
-	"https://sms.5araang.in":  true,
-	"https://qrwalla.in":      true,
+	"http://localhost:5173":       true,
+	"http://localhost:5175":       true,
+	"http://localhost:3000":       true,
+	"https://5araang.in":          true,
+	"https://www.5araang.in":      true,
+	"https://admin.5araang.in":    true,
+	"https://wa.5araang.in":       true,
+	"https://wapi.5araang.in":     true,
+	"https://api.5araang.in":      true,
+	"https://whape.5araang.in":    true,
+	"https://www.whape.5araang.in": true,
+	"https://sms.5araang.in":      true,
+	"https://qrwalla.in":          true,
+	"https://www.qrwalla.in":      true,
+}
+
+type geoInfo struct {
+	City    string
+	Country string
+}
+
+var (
+	visitorMu      sync.Mutex
+	recentVisitMap = make(map[string]time.Time)
+	geoCacheMap    = make(map[string]geoInfo)
+)
+
+func normalizeIP(raw string) string {
+	ip := strings.TrimSpace(raw)
+	if ip == "" || strings.EqualFold(ip, "unknown") {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(ip); err == nil {
+		ip = host
+	}
+	ip = strings.Trim(ip, "[]")
+	ip = strings.TrimPrefix(strings.ToLower(ip), "::ffff:")
+	return strings.TrimSpace(ip)
+}
+
+func isPrivateOrLoopbackIP(raw string) bool {
+	ipStr := normalizeIP(raw)
+	if ipStr == "" {
+		return false
+	}
+	if ipStr == "localhost" {
+		return true
+	}
+	parsed := net.ParseIP(ipStr)
+	if parsed == nil {
+		return false
+	}
+	return parsed.IsLoopback() || parsed.IsPrivate() || parsed.IsLinkLocalUnicast() || parsed.IsUnspecified()
+}
+
+func extractClientIP(r *http.Request) string {
+	direct := []string{
+		r.Header.Get("CF-Connecting-IP"),
+		r.Header.Get("True-Client-IP"),
+		r.Header.Get("X-Real-IP"),
+	}
+	for _, c := range direct {
+		ip := normalizeIP(c)
+		if ip != "" && !isPrivateOrLoopbackIP(ip) {
+			return ip
+		}
+	}
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		for _, p := range parts {
+			ip := normalizeIP(p)
+			if ip != "" && !isPrivateOrLoopbackIP(ip) {
+				return ip
+			}
+		}
+		if len(parts) > 0 {
+			if ip := normalizeIP(parts[0]); ip != "" {
+				return ip
+			}
+		}
+	}
+	for _, c := range direct {
+		if ip := normalizeIP(c); ip != "" {
+			return ip
+		}
+	}
+	return normalizeIP(r.RemoteAddr)
+}
+
+func resolveGeoIP(ip string) geoInfo {
+	if ip == "" || isPrivateOrLoopbackIP(ip) {
+		return geoInfo{}
+	}
+	visitorMu.Lock()
+	if cached, ok := geoCacheMap[ip]; ok {
+		visitorMu.Unlock()
+		return cached
+	}
+	visitorMu.Unlock()
+
+	client := &http.Client{Timeout: 1800 * time.Millisecond}
+	resp, err := client.Get("https://ipwho.is/" + url.PathEscape(ip))
+	if err == nil && resp != nil {
+		defer resp.Body.Close()
+		var data struct {
+			Success     bool   `json:"success"`
+			City        string `json:"city"`
+			CountryCode string `json:"country_code"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&data) == nil && data.Success {
+			g := geoInfo{City: strings.TrimSpace(data.City), Country: strings.TrimSpace(data.CountryCode)}
+			visitorMu.Lock()
+			if len(geoCacheMap) > 1000 {
+				geoCacheMap = make(map[string]geoInfo)
+			}
+			geoCacheMap[ip] = g
+			visitorMu.Unlock()
+			return g
+		}
+	}
+	return geoInfo{}
+}
+
+func normalizeWhapePage(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		p = "/"
+	}
+	p = strings.TrimPrefix(strings.TrimPrefix(p, "https://"), "http://")
+	for _, prefix := range []string{"www.whape.5araang.in", "whape.5araang.in", "www.whape.dev", "whape.dev"} {
+		if strings.HasPrefix(strings.ToLower(p), prefix) {
+			p = p[len(prefix):]
+		}
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "whape.5araang.in" + p
+}
+
+func detectVisitSource(referrer, ua string) string {
+	ref := strings.ToLower(strings.TrimSpace(referrer))
+	if ref != "" && ref != "direct" {
+		switch {
+		case strings.Contains(ref, "instagram"):
+			return "Instagram"
+		case strings.Contains(ref, "google."):
+			return "Google"
+		case strings.Contains(ref, "chatgpt"):
+			return "ChatGPT"
+		case strings.Contains(ref, "gemini"):
+			return "Gemini"
+		case strings.Contains(ref, "whatsapp"):
+			return "WhatsApp"
+		case strings.Contains(ref, "youtube") || strings.Contains(ref, "youtu.be"):
+			return "YouTube"
+		case strings.Contains(ref, "linkedin"):
+			return "LinkedIn"
+		case strings.Contains(ref, "twitter") || strings.Contains(ref, "x.com") || strings.Contains(ref, "t.co"):
+			return "Twitter / X"
+		case strings.Contains(ref, "github"):
+			return "GitHub"
+		case strings.Contains(ref, "5araang.in"):
+			return "5araang.in"
+		}
+		if u, err := url.Parse(referrer); err == nil && u.Hostname() != "" {
+			return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+		}
+	}
+	u := strings.ToLower(ua)
+	switch {
+	case strings.Contains(u, "instagram"):
+		return "Instagram"
+	case strings.Contains(u, "whatsapp"):
+		return "WhatsApp"
+	case strings.Contains(u, "telegram"):
+		return "Telegram"
+	}
+	return "Direct"
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -490,7 +661,94 @@ func main() {
 	}
 
 	mux.HandleFunc("POST /api/admin/whape/ping", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"success": true})
+		var body struct {
+			SessionID    string `json:"sessionId"`
+			Page         string `json:"page"`
+			Referrer     string `json:"referrer"`
+			UserAgent    string `json:"userAgent"`
+			Country      string `json:"country"`
+			City         string `json:"city"`
+			SkipDbInsert bool   `json:"skipDbInsert"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+
+		ip := extractClientIP(r)
+		if body.SkipDbInsert || ip == "157.51.207.199" || isPrivateOrLoopbackIP(ip) {
+			writeJSON(w, 200, map[string]any{"success": true, "recorded": false})
+			return
+		}
+
+		cleanPage := normalizeWhapePage(body.Page)
+		dedupKey := body.SessionID + "|" + cleanPage
+		if body.SessionID == "" {
+			dedupKey = ip + "|" + cleanPage
+		}
+
+		now := time.Now()
+		visitorMu.Lock()
+		for k, ts := range recentVisitMap {
+			if now.Sub(ts) > 10*time.Minute {
+				delete(recentVisitMap, k)
+			}
+		}
+		if lastTs, exists := recentVisitMap[dedupKey]; exists && now.Sub(lastTs) < 5*time.Minute {
+			visitorMu.Unlock()
+			writeJSON(w, 200, map[string]any{"success": true, "recorded": false})
+			return
+		}
+		recentVisitMap[dedupKey] = now
+		visitorMu.Unlock()
+
+		country := strings.TrimSpace(body.Country)
+		if country == "" {
+			country = strings.TrimSpace(r.Header.Get("CF-IPCountry"))
+		}
+		city := strings.TrimSpace(body.City)
+		if city == "" {
+			if rawCity := r.Header.Get("CF-IPCity"); rawCity != "" {
+				if dec, err := url.QueryUnescape(rawCity); err == nil {
+					city = strings.TrimSpace(dec)
+				} else {
+					city = strings.TrimSpace(rawCity)
+				}
+			}
+		}
+		if (country == "" || city == "") && ip != "" {
+			geo := resolveGeoIP(ip)
+			if country == "" {
+				country = geo.Country
+			}
+			if city == "" {
+				city = geo.City
+			}
+		}
+
+		ua := strings.TrimSpace(body.UserAgent)
+		if ua == "" {
+			ua = r.Header.Get("User-Agent")
+		}
+		ref := strings.TrimSpace(body.Referrer)
+		if ref == "" {
+			ref = "Direct"
+		}
+
+		visitRow := map[string]any{
+			"page":       cleanPage,
+			"referrer":   ref,
+			"source":     detectVisitSource(ref, ua),
+			"country":    country,
+			"city":       city,
+			"ip":         ip,
+			"useragent":  ua,
+			"created_at": now.UTC().Format(time.RFC3339),
+		}
+		go func() {
+			if err := database.RecordVisit(visitRow); err != nil {
+				log.Printf("[WHAPE VISIT INSERT ERROR] %v", err)
+			}
+		}()
+
+		writeJSON(w, 200, map[string]any{"success": true, "recorded": true, "ip": ip})
 	})
 
 	mux.HandleFunc("GET /api/admin/whatsapp/status", requireAdmin(func(w http.ResponseWriter, r *http.Request) {

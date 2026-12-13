@@ -15,22 +15,83 @@ function safeDecode(val) {
 
 const ipGeoCache = new Map();
 
+function normalizeIp(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    let ip = raw.trim().replace(/^::ffff:/i, '');
+    if (ip.startsWith('[')) {
+        const idx = ip.indexOf(']');
+        if (idx !== -1) ip = ip.slice(1, idx);
+    } else if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(ip)) {
+        ip = ip.split(':')[0];
+    }
+    return ip.trim();
+}
+
 function isPrivateIp(ip) {
-    if (!ip) return true;
-    const clean = ip.replace(/^::ffff:/i, '');
+    const clean = normalizeIp(ip);
+    if (!clean) return false;
     return (
         clean === '::1' ||
         clean === '127.0.0.1' ||
+        clean === '0.0.0.0' ||
+        clean.startsWith('127.') ||
         clean.startsWith('192.168.') ||
         clean.startsWith('10.') ||
         /^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)
     );
 }
 
+function extractClientIp(req) {
+    const direct = [
+        req.headers['cf-connecting-ip'],
+        req.headers['true-client-ip'],
+        req.headers['x-real-ip'],
+    ]
+        .map((v) => normalizeIp(Array.isArray(v) ? v[0] : v))
+        .filter(Boolean);
+
+    for (const c of direct) {
+        if (!isPrivateIp(c)) return c;
+    }
+
+    const xff = req.headers['x-forwarded-for'];
+    if (xff) {
+        const raw = Array.isArray(xff) ? xff.join(',') : xff;
+        const chain = raw.split(',').map(normalizeIp).filter(Boolean);
+        const pub = chain.find((c) => !isPrivateIp(c));
+        if (pub) return pub;
+        if (chain[0]) return chain[0];
+    }
+
+    return direct[0] || normalizeIp(req.ip || req.socket?.remoteAddress || '') || '';
+}
+
 async function resolveGeoFromIp(ip) {
     if (!ip || isPrivateIp(ip)) return { city: '', country: '' };
     const cached = ipGeoCache.get(ip);
     if (cached) return cached;
+
+    try {
+        const whoRes = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
+            signal: AbortSignal.timeout(1500)
+        });
+        if (whoRes.ok) {
+            const data = await whoRes.json();
+            if (data && data.success !== false) {
+                const geo = {
+                    city: safeDecode(data.city || ''),
+                    country: safeDecode(data.country_code || '')
+                };
+                if (geo.city || geo.country) {
+                    if (ipGeoCache.size > 1000) ipGeoCache.clear();
+                    ipGeoCache.set(ip, geo);
+                    return geo;
+                }
+            }
+        }
+    } catch {
+        // Fallback to ip-api below
+    }
 
     try {
         const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,city,countryCode`, {
@@ -60,19 +121,18 @@ async function resolveGeoFromIp(ip) {
  */
 router.post('/whape/ping', async (req, res) => {
     try {
-        const { sessionId, page, referrer, userAgent, country: bodyCountry, city: bodyCity, device: bodyDevice } = req.body || {};
-        const rawIp = (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.ip || '127.0.0.1').split(',')[0].trim();
-        const ip = rawIp.replace(/^::ffff:/i, '');
+        const { sessionId, page, referrer, userAgent, country: bodyCountry, city: bodyCity, device: bodyDevice, skipDbInsert } = req.body || {};
+        const ip = extractClientIp(req);
         const headerCountry = safeDecode(req.headers['cf-ipcountry'] || req.headers['x-vercel-ip-country'] || '');
         const headerCity = safeDecode(req.headers['cf-ipcity'] || req.headers['x-vercel-ip-city'] || '');
 
         let country = safeDecode(bodyCountry) || headerCountry;
         let city = safeDecode(bodyCity) || headerCity;
 
-        if (isPrivateIp(ip)) {
+        if (ip && isPrivateIp(ip)) {
             country = country || 'Localhost';
             city = city || 'Dev';
-        } else if (!city || !country) {
+        } else if ((!city || !country) && ip) {
             const geo = await resolveGeoFromIp(ip);
             if (!city && geo.city) city = geo.city;
             if (!country && geo.country) country = geo.country;
@@ -88,7 +148,8 @@ router.post('/whape/ping', async (req, res) => {
             userAgent: userAgent || req.headers['user-agent'] || '',
             country,
             city,
-            device
+            device,
+            skipDbInsert: Boolean(skipDbInsert)
         });
 
         res.json({

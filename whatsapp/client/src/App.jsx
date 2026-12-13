@@ -209,35 +209,127 @@ export default function App() {
     }
   }, [user, activeTab]);
 
-  // Live Visitor Telemetry Heartbeat (Sends periodic ping to Admin Tracker)
+  // Live Visitor Telemetry (records directly to 5araang.in Analytics + WSS, with VPS fallback)
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const hostname = (window.location.hostname || '').toLowerCase();
+    const isLocalHost =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '0.0.0.0' ||
+      hostname.endsWith('.local') ||
+      hostname.startsWith('192.168.') ||
+      hostname.startsWith('10.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+
+    if (isLocalHost) return;
+
     let sid = sessionStorage.getItem('wh_v_sid');
     if (!sid) {
       sid = 'vis_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
       sessionStorage.setItem('wh_v_sid', sid);
     }
 
-    const sendPing = async () => {
-      try {
-        const rawPath = typeof window !== 'undefined' ? (window.location.pathname || `/${activeTab}`) : `/${activeTab}`;
-        const page = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
+    const rawPath = window.location.pathname || `/${activeTab}`;
+    const cleanPath = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
+    const pageTag = `whape.5araang.in${cleanPath}`;
 
+    const getGPU = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        if (!gl) return '';
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+      } catch {
+        return '';
+      }
+    };
+
+    let recordedViaPortfolio = false;
+
+    const recordPortfolioVisit = async () => {
+      // Deduplicate identical page hits within 4s (prevents React StrictMode double-fire)
+      try {
+        const lastKey = sessionStorage.getItem('wh_last_visit_key');
+        const lastTs = Number(sessionStorage.getItem('wh_last_visit_ts') || '0');
+        if (lastKey === pageTag && Date.now() - lastTs < 4000) {
+          recordedViaPortfolio = true;
+          return;
+        }
+        sessionStorage.setItem('wh_last_visit_key', pageTag);
+        sessionStorage.setItem('wh_last_visit_ts', String(Date.now()));
+      } catch {}
+
+      const params = new URLSearchParams(window.location.search);
+      const sourceParam = params.get('utm_source') || params.get('source') || '';
+      const gpu = getGPU();
+      let deviceModel = '';
+      try {
+        if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+          const uaData = await navigator.userAgentData.getHighEntropyValues(['model']);
+          deviceModel = uaData?.model || '';
+        }
+      } catch {}
+
+      const portfolioApiUrl =
+        import.meta.env.VITE_PORTFOLIO_API_URL || 'https://www.5araang.in/api/analytics/visit';
+
+      try {
+        const res = await fetch(portfolioApiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            site: 'whape',
+            page: pageTag,
+            referrer: document.referrer || '',
+            source: sourceParam,
+            deviceModel,
+            gpu,
+            search: window.location.search || '',
+          }),
+          signal: AbortSignal.timeout(3500),
+        });
+        if (res.ok) {
+          recordedViaPortfolio = true;
+        }
+      } catch {
+        recordedViaPortfolio = false;
+      }
+    };
+
+    const sendVpsPing = async (skipDbInsert = false) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
         await api('/api/admin/whape/ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId: sid,
-            page,
+            page: pageTag,
             referrer: document.referrer || 'Direct',
-            userAgent: navigator.userAgent
-          })
+            userAgent: navigator.userAgent,
+            skipDbInsert,
+          }),
         });
-      } catch (e) { /* silent */ }
+      } catch { /* silent */ }
     };
 
-    sendPing();
-    const interval = setInterval(sendPing, 20000);
-    return () => clearInterval(interval);
+    let cancelled = false;
+    recordPortfolioVisit().finally(() => {
+      if (!cancelled) {
+        // If 5araang.in recorded it, skip duplicate DB insert on VPS; otherwise VPS inserts directly into Supabase
+        sendVpsPing(recordedViaPortfolio);
+      }
+    });
+
+    const interval = setInterval(() => sendVpsPing(true), 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [activeTab]);
 
   // SessionStorage cached stats, keys, and logs for instant refresh loading

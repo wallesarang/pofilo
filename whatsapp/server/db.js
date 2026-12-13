@@ -820,7 +820,7 @@ class DatabaseService {
     /**
      * Record a live website visitor ping / heartbeat
      */
-    recordVisitorPing({ sessionId, ip, page = '/', referrer = 'Direct', userAgent = '', country = '', city = '', device = 'Desktop' }) {
+    recordVisitorPing({ sessionId, ip, page = '/', referrer = 'Direct', userAgent = '', country = '', city = '', device = 'Desktop', skipDbInsert = false }) {
         const now = Date.now();
         const sid = sessionId || `anon_${ip}_${Math.random().toString(36).substring(2, 6)}`;
         if (ip === '157.51.207.199') {
@@ -833,7 +833,7 @@ class DatabaseService {
             if (!str || typeof str !== 'string') return '';
             try { return decodeURIComponent(str.replace(/\+/g, ' ')).trim(); } catch { return str.trim(); }
         };
-        const isLocal = ip === '::1' || ip === '127.0.0.1';
+        const isLocal = !ip || ip === '::1' || ip === '127.0.0.1' || ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip);
         const decodedCity = safeDec(city) || (isLocal ? 'Dev' : '');
         const decodedCountry = safeDec(country) || (isLocal ? 'Localhost' : '');
 
@@ -843,17 +843,29 @@ class DatabaseService {
             }
         }
 
+        let p = (page || '/').trim().replace(/^https?:\/\//i, '');
+        while (/^(www\.)?whape\.(5araang\.in|dev)(\/|$)/i.test(p)) {
+            p = p.replace(/^(www\.)?whape\.(5araang\.in|dev)/i, '');
+        }
+        if (p.includes('.vercel.app')) {
+            p = p.substring(p.lastIndexOf('.vercel.app') + 11);
+        }
+        if (!p.startsWith('/')) p = '/' + p;
+        const cleanPage = `whape.5araang.in${p}`;
+
         const existing = inMemory.activeVisitors.get(sid);
+        const isNewPage = !existing || existing.page !== cleanPage;
+
         if (existing) {
             existing.lastSeen = now;
-            existing.page = page || existing.page;
+            existing.page = cleanPage;
             existing.referrer = (referrer && referrer !== 'Direct') ? referrer : existing.referrer;
             existing.pings = (existing.pings || 1) + 1;
         } else {
             inMemory.activeVisitors.set(sid, {
                 id: sid,
-                ip: ip || '127.0.0.1',
-                page: page || '/',
+                ip: ip || '',
+                page: cleanPage,
                 referrer: referrer || 'Direct',
                 userAgent: userAgent || 'Mozilla/5.0',
                 country: decodedCountry,
@@ -863,29 +875,19 @@ class DatabaseService {
                 lastSeen: now,
                 pings: 1
             });
+        }
 
-            if (supabase) {
-                let p = (page || '/').trim().replace(/^https?:\/\//i, '');
-                while (p.startsWith('whape.5araang.in/') || p.startsWith('whape.dev/')) {
-                    p = p.replace(/^whape\.(5araang\.in|dev)\//i, '');
-                }
-                if (p.includes('.vercel.app')) {
-                    p = p.substring(p.lastIndexOf('.vercel.app') + 11);
-                }
-                if (!p.startsWith('/')) p = '/' + p;
-                const cleanPage = `whape.5araang.in${p}`;
-
-                supabase.from('visits').insert([{
-                    page: cleanPage,
-                    referrer: referrer || 'Direct',
-                    source: (referrer && referrer !== 'Direct') ? referrer : 'Direct',
-                    country: decodedCountry,
-                    city: decodedCity,
-                    ip: ip || '127.0.0.1',
-                    useragent: userAgent || 'Mozilla/5.0',
-                    created_at: new Date().toISOString()
-                }]).then().catch(e => console.warn('[SQL VISITS INSERT]:', e.message));
-            }
+        if (isNewPage && !skipDbInsert && !isLocal && supabase) {
+            supabase.from('visits').insert([{
+                page: cleanPage,
+                referrer: referrer || 'Direct',
+                source: (referrer && referrer !== 'Direct') ? referrer : 'Direct',
+                country: decodedCountry,
+                city: decodedCity,
+                ip: ip || '',
+                useragent: userAgent || 'Mozilla/5.0',
+                created_at: new Date().toISOString()
+            }]).then().catch(e => console.warn('[SQL VISITS INSERT]:', e.message));
         }
 
         return {
