@@ -63,7 +63,7 @@ type Session struct {
 	ID                string
 	Dir               string
 	IsUserSession     bool
-	onIncomingMessage func(userID, phone, pushName, text string)
+	onIncomingMessage func(userID, chatJID, phone, pushName, text string)
 	mu                sync.RWMutex
 	client            *whatsmeow.Client
 	container         *sqlstore.Container
@@ -208,17 +208,26 @@ func (s *Session) Init() error {
 			if text == "" {
 				return
 			}
-			senderPhone := e.Info.Sender.User
-			if senderPhone == "" {
+			chatJID := e.Info.Chat.ToNonAD().String()
+			senderPhone := ""
+			if e.Info.SenderAlt.User != "" && e.Info.SenderAlt.Server == types.DefaultUserServer {
+				senderPhone = e.Info.SenderAlt.User
+			} else if e.Info.Chat.Server == types.DefaultUserServer && e.Info.Chat.User != "" {
+				senderPhone = e.Info.Chat.User
+			} else if e.Info.Sender.Server == types.DefaultUserServer && e.Info.Sender.User != "" {
+				senderPhone = e.Info.Sender.User
+			} else if e.Info.Sender.User != "" {
+				senderPhone = e.Info.Sender.User
+			} else {
 				senderPhone = e.Info.Chat.User
 			}
-			if senderPhone == "" {
+			if chatJID == "" && senderPhone == "" {
 				return
 			}
 			pushName := strings.TrimSpace(e.Info.PushName)
 			cb := s.onIncomingMessage
 			uid := s.ID
-			go cb(uid, senderPhone, pushName, text)
+			go cb(uid, chatJID, senderPhone, pushName, text)
 		}
 	})
 
@@ -318,8 +327,11 @@ func parseTargetJID(target string, isChannel bool) (types.JID, string) {
 		j, _ := types.ParseJID(t)
 		return j, t
 	}
-	if strings.HasSuffix(t, "@g.us") {
-		j, _ := types.ParseJID(t)
+	if strings.HasSuffix(t, "@g.us") || strings.HasSuffix(t, "@lid") || strings.HasSuffix(t, "@s.whatsapp.net") {
+		j, err := types.ParseJID(t)
+		if err == nil {
+			return j.ToNonAD(), t
+		}
 		return j, t
 	}
 	digits := regexp.MustCompile(`\D`).ReplaceAllString(t, "")
@@ -335,7 +347,7 @@ func parseTargetJID(target string, isChannel bool) (types.JID, string) {
 type Manager struct {
 	AdmDir            string
 	WaDir             string
-	OnIncomingMessage func(userID, phone, pushName, text string)
+	OnIncomingMessage func(userID, chatJID, phone, pushName, text string)
 	mu                sync.RWMutex
 	adminPool         map[string]*Session
 	userSessions      map[string]*Session
@@ -581,9 +593,9 @@ func (m *Manager) DisconnectUser(userID string) {
 	}
 }
 
-func (m *Manager) dispatchIncoming(userID, phone, pushName, text string) {
+func (m *Manager) dispatchIncoming(userID, chatJID, phone, pushName, text string) {
 	if m.OnIncomingMessage != nil {
-		m.OnIncomingMessage(userID, phone, pushName, text)
+		m.OnIncomingMessage(userID, chatJID, phone, pushName, text)
 	}
 }
 

@@ -85,24 +85,32 @@ func allowRate(key string, limit int, window time.Duration) bool {
 	return true
 }
 
-func allowAutoReply(userID, phone string) bool {
-	key := userID + "|" + workspace.NormalizePhone(phone)
+func canAutoReply(userID, target string) bool {
+	key := userID + "|" + strings.TrimSpace(target)
 	now := time.Now()
 	autoReplyMu.Lock()
 	defer autoReplyMu.Unlock()
-	if last, ok := autoReplyLast[key]; ok && now.Sub(last) < 15*time.Second {
+	if last, ok := autoReplyLast[key]; ok && now.Sub(last) < 3*time.Second {
 		return false
 	}
+	if hr, ok := autoReplyHour[key]; ok && !now.After(hr.ResetAt) && hr.Count >= 25 {
+		return false
+	}
+	return true
+}
+
+func recordAutoReply(userID, target string) {
+	key := userID + "|" + strings.TrimSpace(target)
+	now := time.Now()
+	autoReplyMu.Lock()
+	defer autoReplyMu.Unlock()
+	autoReplyLast[key] = now
 	hr, ok := autoReplyHour[key]
 	if !ok || now.After(hr.ResetAt) {
 		autoReplyHour[key] = &rateWindow{Count: 1, ResetAt: now.Add(time.Hour)}
 	} else {
-		if hr.Count >= 10 {
-			return false
-		}
 		hr.Count++
 	}
-	autoReplyLast[key] = now
 	if len(autoReplyLast) > 4000 {
 		for k, ts := range autoReplyLast {
 			if now.Sub(ts) > time.Hour {
@@ -110,7 +118,6 @@ func allowAutoReply(userID, phone string) bool {
 			}
 		}
 	}
-	return true
 }
 
 func isOriginAllowedForKey(reqOrigin, allowedSpec string) bool {
@@ -390,32 +397,38 @@ func main() {
 	wsMgr := workspace.NewManager(cwd)
 	accStore := workspace.NewAccountStore(wsMgr.RootDir)
 
-	waMgr.OnIncomingMessage = func(userID, phone, pushName, text string) {
-		_, isNew, err := wsMgr.AppendChatMessage(userID, phone, pushName, "in", text)
+	waMgr.OnIncomingMessage = func(userID, chatJID, phone, pushName, text string) {
+		_, isNew, err := wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", text)
 		if err != nil {
 			log.Printf("[WS %s] Failed to log incoming message: %v", userID, err)
 			return
+		}
+		replyTarget := chatJID
+		if replyTarget == "" {
+			replyTarget = phone
 		}
 		replyText, matchedName := wsMgr.EvaluateIncoming(userID, text, isNew)
 		if strings.TrimSpace(replyText) == "" {
 			return
 		}
-		if !allowAutoReply(userID, phone) {
-			log.Printf("[WS %s] Auto-reply rate limited for %s (anti-loop guard)", userID, phone)
+		if !canAutoReply(userID, replyTarget) {
+			log.Printf("[WS %s] Auto-reply rate limited for %s (anti-loop guard)", userID, replyTarget)
 			return
 		}
 		preStats, statsErr := database.GetUserStats(userID, true)
 		if statsErr != nil || (!preStats.IsUnlimited && preStats.RemainingToday <= 0) {
 			return
 		}
-		msgID, disp, _, sendErr := waMgr.SendMessage(userID, phone, replyText, false, true)
+		msgID, disp, _, sendErr := waMgr.SendMessage(userID, replyTarget, replyText, false, true)
 		if sendErr != nil {
-			log.Printf("[WS %s] Auto-reply '%s' failed for %s: %v", userID, matchedName, phone, sendErr)
+			log.Printf("[WS %s] Auto-reply '%s' failed for %s: %v", userID, matchedName, replyTarget, sendErr)
 			return
 		}
+		recordAutoReply(userID, replyTarget)
 		_, _ = database.CheckAndIncrementQuota(userID, true)
-		_, _, _ = wsMgr.AppendChatMessage(userID, phone, pushName, "auto", replyText)
+		_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", replyText)
 		database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+replyText, "delivered", msgID, "")
+		log.Printf("[WS %s] Auto-replied '%s' to %s (msgId=%s)", userID, matchedName, replyTarget, msgID)
 	}
 
 	mux := http.NewServeMux()
@@ -1208,7 +1221,8 @@ func main() {
 			writeJSON(w, 429, map[string]any{"success": false, "error": fmt.Sprintf("Daily limit of %d messages reached.", preStats.Limit)})
 			return
 		}
-		msgID, disp, mode, sendErr := waMgr.SendMessage(uid, target, msg, body.IsChannel, hasOwn)
+		sendTarget := wsMgr.ResolveReplyTarget(uid, target)
+		msgID, disp, mode, sendErr := waMgr.SendMessage(uid, sendTarget, msg, body.IsChannel, hasOwn)
 		if sendErr != nil {
 			database.LogMessage(uid, target, msg, "failed", "", sendErr.Error())
 			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
@@ -1354,7 +1368,8 @@ func main() {
 			writeJSON(w, 429, map[string]any{"success": false, "error": fmt.Sprintf("Daily limit of %d messages reached.", preStats.Limit)})
 			return
 		}
-		msgID, disp, _, sendErr := waMgr.SendMessage(uid, body.Phone, msg, false, hasOwn)
+		replyTarget := wsMgr.ResolveReplyTarget(uid, body.Phone)
+		msgID, disp, _, sendErr := waMgr.SendMessage(uid, replyTarget, msg, false, hasOwn)
 		if sendErr != nil {
 			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
 			return

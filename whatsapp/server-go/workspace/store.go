@@ -140,6 +140,7 @@ type CRMContact struct {
 	ID           string        `json:"id"`
 	Name         string        `json:"name"`
 	Phone        string        `json:"phone"`
+	ChatJID      string        `json:"chatJid,omitempty"`
 	Tag          string        `json:"tag"` // "Lead" | "VIP" | "Order" | "Support"
 	Notes        string        `json:"notes"`
 	OptedIn      bool          `json:"optedIn"`
@@ -608,7 +609,33 @@ func (m *Manager) DeleteContact(rawUID, id string) error {
 	return writeJSONAtomic(path, crm)
 }
 
+func (m *Manager) ResolveReplyTarget(rawUID, phoneOrJID string) string {
+	t := strings.TrimSpace(phoneOrJID)
+	if strings.Contains(t, "@") {
+		return t
+	}
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return t
+	}
+	norm := NormalizePhone(t)
+	l := m.userLock(uid)
+	l.RLock()
+	crm := readJSONFile(filepath.Join(dir, "crm.json"), CRMData{})
+	l.RUnlock()
+	for _, ct := range crm.Contacts {
+		if ct.ChatJID != "" && (ct.Phone == norm || NormalizePhone(ct.Phone) == norm) {
+			return ct.ChatJID
+		}
+	}
+	return t
+}
+
 func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string) (CRMContact, bool, error) {
+	return m.AppendChatMessageWithJID(rawUID, "", phone, name, direction, text)
+}
+
+func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, direction, text string) (CRMContact, bool, error) {
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
 		return CRMContact{}, false, err
@@ -620,6 +647,9 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
 	normPhone := NormalizePhone(phone)
+	if normPhone == "" && chatJID != "" {
+		normPhone = NormalizePhone(strings.Split(chatJID, "@")[0])
+	}
 	if normPhone == "" {
 		return CRMContact{}, false, fmt.Errorf("invalid phone")
 	}
@@ -633,7 +663,7 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 
 	idx := -1
 	for i := range crm.Contacts {
-		if crm.Contacts[i].Phone == normPhone {
+		if (chatJID != "" && crm.Contacts[i].ChatJID == chatJID) || crm.Contacts[i].Phone == normPhone {
 			idx = i
 			break
 		}
@@ -650,6 +680,7 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 			ID:          newID("ct"),
 			Name:        displayName,
 			Phone:       normPhone,
+			ChatJID:     chatJID,
 			Tag:         "Lead",
 			OptedIn:     true,
 			LastMessage: msg.Text,
@@ -658,6 +689,9 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 		}
 	} else {
 		contact = crm.Contacts[idx]
+		if chatJID != "" {
+			contact.ChatJID = chatJID
+		}
 		if (contact.Name == "" || contact.Name == contact.Phone) && strings.TrimSpace(name) != "" {
 			contact.Name = strings.TrimSpace(name)
 		}
