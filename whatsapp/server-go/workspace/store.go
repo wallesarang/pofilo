@@ -519,15 +519,6 @@ func (m *Manager) DeleteProduct(rawUID, id string) error {
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	if p.ID == "" && len(crm.Products) >= MaxProducts {
-		return p, fmt.Errorf("maximum of %d products reached", MaxProducts)
-	}
-	p.Name = clipText(p.Name, 120)
-	p.Price = clipText(p.Price, 40)
-	p.Category = clipText(p.Category, 60)
-	p.Keyword = clipText(p.Keyword, 60)
-	p.Description = clipText(p.Description, 600)
-	p.ImageURL = safeHTTPURL(p.ImageURL)
 	out := make([]Product, 0, len(crm.Products))
 	for _, item := range crm.Products {
 		if item.ID != id {
@@ -549,15 +540,6 @@ func (m *Manager) UpsertContact(rawUID string, c CRMContact) (CRMContact, error)
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	if p.ID == "" && len(crm.Products) >= MaxProducts {
-		return p, fmt.Errorf("maximum of %d products reached", MaxProducts)
-	}
-	p.Name = clipText(p.Name, 120)
-	p.Price = clipText(p.Price, 40)
-	p.Category = clipText(p.Category, 60)
-	p.Keyword = clipText(p.Keyword, 60)
-	p.Description = clipText(p.Description, 600)
-	p.ImageURL = safeHTTPURL(p.ImageURL)
 	c.Phone = NormalizePhone(c.Phone)
 	if c.Phone == "" {
 		return c, fmt.Errorf("valid phone required")
@@ -616,15 +598,6 @@ func (m *Manager) DeleteContact(rawUID, id string) error {
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	if p.ID == "" && len(crm.Products) >= MaxProducts {
-		return p, fmt.Errorf("maximum of %d products reached", MaxProducts)
-	}
-	p.Name = clipText(p.Name, 120)
-	p.Price = clipText(p.Price, 40)
-	p.Category = clipText(p.Category, 60)
-	p.Keyword = clipText(p.Keyword, 60)
-	p.Description = clipText(p.Description, 600)
-	p.ImageURL = safeHTTPURL(p.ImageURL)
 	out := make([]CRMContact, 0, len(crm.Contacts))
 	for _, item := range crm.Contacts {
 		if item.ID != id {
@@ -646,15 +619,6 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	if p.ID == "" && len(crm.Products) >= MaxProducts {
-		return p, fmt.Errorf("maximum of %d products reached", MaxProducts)
-	}
-	p.Name = clipText(p.Name, 120)
-	p.Price = clipText(p.Price, 40)
-	p.Category = clipText(p.Category, 60)
-	p.Keyword = clipText(p.Keyword, 60)
-	p.Description = clipText(p.Description, 600)
-	p.ImageURL = safeHTTPURL(p.ImageURL)
 	normPhone := NormalizePhone(phone)
 	if normPhone == "" {
 		return CRMContact{}, false, fmt.Errorf("invalid phone")
