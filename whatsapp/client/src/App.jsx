@@ -18,6 +18,18 @@ import MessageTemplatesDemo from './components/MessageTemplatesDemo';
 import AntiBanTemplates from './components/AntiBanTemplates';
 import ContactPage from './components/ContactPage';
 import { LoginPage } from './components/ui/sign-in-page';
+import WorkspaceHome from './components/workspace/WorkspaceHome';
+import AutomationsView from './components/workspace/AutomationsView';
+import CrmChatsView from './components/workspace/CrmChatsView';
+import BroadcastView from './components/workspace/BroadcastView';
+import TeamView from './components/workspace/TeamView';
+import CommunityView from './components/workspace/CommunityView';
+import DeveloperHubView from './components/workspace/DeveloperHubView';
+import {
+  fetchWorkspaceOverview,
+  loadLocalWorkspace,
+  getDefaultWorkspace
+} from './lib/workspaceApi';
 import {
   Key,
   Send,
@@ -41,7 +53,16 @@ import {
   ExternalLink,
   ChevronRight,
   Terminal,
-  CheckCircle2
+  CheckCircle2,
+  Home,
+  Zap,
+  MessageSquare,
+  Radio,
+  Users,
+  Globe,
+  Code2,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 export default function App() {
@@ -86,12 +107,32 @@ export default function App() {
   };
 
   const [activeTab, setActiveTabState] = useState(getInitialTab);
-  const [wsSubTab, setWsSubTab] = useState('overview'); // 'overview', 'keys', 'logs'
+  const [wsSubTab, setWsSubTab] = useState('home'); // 'home', 'automations', 'crm', 'broadcast', 'team', 'community', 'device', 'api', 'upcoming'
+  const [apiConvertDraft, setApiConvertDraft] = useState(null);
+  const [workspaceData, setWorkspaceData] = useState(() => {
+    try {
+      const cached = localStorage.getItem('wh_user') || sessionStorage.getItem('wh_user');
+      const u = cached ? JSON.parse(cached) : null;
+      return u ? loadLocalWorkspace(u.id || u.email) : getDefaultWorkspace('guest');
+    } catch {
+      return getDefaultWorkspace('guest');
+    }
+  });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isGenKeyOpen, setIsGenKeyOpen] = useState(false);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [selectedUpgradePlan, setSelectedUpgradePlan] = useState('basic');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('wh_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('wh_sidebar_collapsed', next ? '1' : '0'); } catch { }
+      return next;
+    });
+  };
   const [authInitialTab, setAuthInitialTab] = useState('login');
 
   const [toastMessage, setToastMessage] = useState(null);
@@ -450,7 +491,17 @@ export default function App() {
   useEffect(() => {
     fetchData();
     if (!user?.id && !user?.email) return;
-    const onFocus = () => fetchData();
+    const uid = user.id || user.email;
+    setWorkspaceData(loadLocalWorkspace(uid));
+    fetchWorkspaceOverview(uid).then((ov) => {
+      if (ov) setWorkspaceData(ov);
+    });
+    const onFocus = () => {
+      fetchData();
+      fetchWorkspaceOverview(uid).then((ov) => {
+        if (ov) setWorkspaceData(ov);
+      });
+    };
     window.addEventListener('focus', onFocus);
     const timer = setInterval(fetchData, 15000);
     return () => {
@@ -458,6 +509,12 @@ export default function App() {
       clearInterval(timer);
     };
   }, [user]);
+
+  const handleOpenConvertToApi = (draft) => {
+    setApiConvertDraft(draft || null);
+    setWsSubTab('api');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleCreateKey = async (name, allowed_domains = '*') => {
     try {
@@ -955,7 +1012,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="flex min-h-[calc(100vh-3.5rem)] bg-[#FDFDFD] text-[#1A1916]">
+            <div className="flex min-h-screen bg-[#FAF9F6] text-[#171614]">
               {/* MOBILE SIDEBAR BACKDROP */}
               {mobileSidebarOpen && (
                 <div
@@ -964,225 +1021,188 @@ export default function App() {
                 />
               )}
 
-              {/* LEFT SIDEBAR - Modern SaaS Workspace Sidebar */}
-              <aside className={`fixed lg:sticky top-0 lg:top-0 h-screen z-50 w-64 bg-white border-r border-[#E5E5E5] flex flex-col justify-between transition-transform duration-200 ease-in-out shrink-0 ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+              {/* COLLAPSIBLE LEFT SIDEBAR NAVBAR */}
+              <aside className={`fixed lg:sticky top-0 h-screen z-50 bg-white border-r border-[#EAE8E1] flex flex-col justify-between transition-all duration-200 ease-in-out shrink-0 ${sidebarCollapsed ? 'lg:w-[68px] w-60' : 'w-60'} ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
                 }`}>
-                {/* Top Brand */}
-                <div>
-                  <div className="h-16 px-6 border-b border-[#E5E5E5] flex items-center justify-between">
-                    <button
-                      onClick={() => navigateTab('home')}
-                      className="text-[17px] font-medium text-[#1A1916] tracking-tight hover:opacity-80 transition-opacity flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>Whape</span>
-                      <span className="w-2 h-2 rounded-full bg-[#25D366]" title="Gateway Online" />
-                    </button>
-                    <button
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className="lg:hidden p-1.5 text-gray-400 hover:text-black rounded cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                {/* Top Brand + Collapse Toggle */}
+                <div className="overflow-y-auto overflow-x-hidden">
+                  <div className={`h-14 border-b border-[#EAE8E1] flex items-center ${sidebarCollapsed ? 'lg:justify-center px-3 justify-between' : 'justify-between px-4'}`}>
+                    {!sidebarCollapsed && (
+                      <button
+                        onClick={() => navigateTab('home')}
+                        className="text-[16px] font-semibold text-[#171614] tracking-tight hover:opacity-80 transition-opacity flex items-center gap-2 cursor-pointer"
+                      >
+                        <span>Whape</span>
+                        <span className="w-2 h-2 rounded-full bg-[#25D366]" title="Gateway Online" />
+                      </button>
+                    )}
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={toggleSidebarCollapsed}
+                        className="hidden lg:flex p-1.5 text-[#7D7A72] hover:text-[#171614] hover:bg-[#FAF9F6] rounded-lg transition-colors cursor-pointer"
+                        title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                      >
+                        {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => setMobileSidebarOpen(false)}
+                        className="lg:hidden p-1.5 text-[#7D7A72] hover:text-[#171614] rounded-lg cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Navigation List */}
-                  <div className="p-3 space-y-1">
-                    <div className="px-3 pt-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-[#B0AEA8]">
-                      Workspace
+                  {/* Workspace Navigation */}
+                  <div className="p-2.5 space-y-1">
+                    {!sidebarCollapsed && (
+                      <div className="px-2.5 pt-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
+                        Workspace
+                      </div>
+                    )}
+
+                    {[
+                      { id: 'home', label: 'Home', icon: Home, badge: null },
+                      {
+                        id: 'automations',
+                        label: 'Automations',
+                        icon: Zap,
+                        badge: `${(workspaceData?.automations || []).filter((a) => a.enabled).length}`,
+                        badgeGreen: true
+                      },
+                      {
+                        id: 'crm',
+                        label: 'CRM Chats',
+                        icon: MessageSquare,
+                        badge: `${(workspaceData?.crm?.contacts || []).length}`
+                      },
+                      { id: 'broadcast', label: 'Broadcast', icon: Radio, badge: null },
+                      { id: 'team', label: 'Team', icon: Users, badge: `${(workspaceData?.team || []).length}` },
+                      { id: 'community', label: 'Community', icon: Globe, badge: `${(workspaceData?.communities || []).length}` },
+                      {
+                        id: 'device',
+                        label: 'WhatsApp',
+                        icon: Smartphone,
+                        badge: hasOwnDevice ? 'Live' : 'Link',
+                        badgeGreen: hasOwnDevice
+                      }
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const active = wsSubTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          title={item.label}
+                          onClick={() => { setWsSubTab(item.id); setMobileSidebarOpen(false); }}
+                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${active
+                            ? 'bg-[#171614] text-white font-semibold'
+                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
+                          </div>
+                          {item.badge && (
+                            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${active
+                              ? 'bg-white/15 text-white'
+                              : item.badgeGreen
+                                ? 'bg-[#EDF9F2] text-[#128C4A]'
+                                : 'bg-[#F3F2EE] text-[#7D7A72]'
+                              }`}>
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    <div className={`pt-3 ${sidebarCollapsed ? 'lg:border-t lg:border-[#F0EFEA] lg:mt-2' : 'px-2.5 pb-1'}`}>
+                      {!sidebarCollapsed && (
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
+                          API &amp; Roadmap
+                        </span>
+                      )}
                     </div>
 
-                    {/* Playground & Stats */}
                     <button
-                      onClick={() => { setWsSubTab('upcoming'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'upcoming'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>Upcoming</span>
-                      </div>
-                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${wsSubTab === 'upcoming' ? 'bg-white/20 text-white' : 'bg-[#E7FBEE] text-[#128C4A]'}`}>
-                        12 Soon
-                      </span>
-                    </button>
-
-                    {/* Overview & Playground */}
-                    <button
-                      onClick={() => { setWsSubTab('overview'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'overview'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Activity className="w-4 h-4 shrink-0" />
-                        <span>Playground &amp; Stats</span>
-                      </div>
-                    </button>
-
-                    {/* API Keys */}
-                    <button
-                      onClick={() => { setWsSubTab('keys'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'keys'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
+                      title="API Key & Convert API"
+                      onClick={() => { setWsSubTab('api'); setMobileSidebarOpen(false); }}
+                      className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'api'
+                        ? 'bg-[#171614] text-white font-semibold'
+                        : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
                         }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <Key className="w-4 h-4 shrink-0" />
-                        <span>API Keys</span>
+                        <span className={sidebarCollapsed ? 'lg:hidden' : ''}>API Key</span>
                       </div>
-                      <span className={`text-[10.5px] font-mono font-medium px-2 py-0.5 rounded ${wsSubTab === 'keys' ? 'bg-white/20 text-white' : 'bg-[#EAEAEA] text-[#6B6860]'
-                        }`}>
+                      <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'api' ? 'bg-white/15 text-white' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
                         {keys.length}
                       </span>
                     </button>
 
-                    {/* Message Logs */}
                     <button
-                      onClick={() => { setWsSubTab('logs'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'logs'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Clock className="w-4 h-4 shrink-0" />
-                        <span>Message Logs</span>
-                      </div>
-                      <span className={`text-[10.5px] font-mono font-medium px-2 py-0.5 rounded ${wsSubTab === 'logs' ? 'bg-white/20 text-white' : 'bg-[#EAEAEA] text-[#6B6860]'
-                        }`}>
-                        {logs.length}
-                      </span>
-                    </button>
-
-                    {/* WhatsApp Gateway Device */}
-                    <button
-                      onClick={() => { setWsSubTab('device'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'device'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Smartphone className="w-4 h-4 shrink-0" />
-                        <span>WhatsApp Device</span>
-                      </div>
-                      <span className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${hasOwnDevice
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-[#EAEAEA] text-[#6B6860]'
-                        }`}>
-                        {hasOwnDevice ? (isUnlimited ? '∞' : 'Own WA') : 'Shared'}
-                      </span>
-                    </button>
-
-                    <div className="pt-3 px-3 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-[#B0AEA8]">
-                      Resources
-                    </div>
-
-                    {/* NPM SDK */}
-                    <button
-                      onClick={() => { setWsSubTab('npm'); setMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'npm'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Package className="w-4 h-4 shrink-0" />
-                        <span>NPM SDK</span>
-                      </div>
-                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${wsSubTab === 'npm' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
-                        }`}>
-                        v1.0
-                      </span>
-                    </button>
-
-                    {/* REST API Documentation */}
-                    <button
-                      onClick={() => { setWsSubTab('docs'); setMobileSidebarOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'docs'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
-                        }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <BookOpen className="w-4 h-4 shrink-0" />
-                        <span>REST API Docs</span>
-                      </div>
-                    </button>
-
-                    {/* Anti-Ban Templates */}
-                    <button
-                      onClick={() => { setWsSubTab('templates'); setMobileSidebarOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${wsSubTab === 'templates'
-                        ? 'bg-[#1A1916] text-white shadow-2xs font-semibold'
-                        : 'text-[#6B6860] hover:text-[#1A1916] hover:bg-[#F5F5F5]'
+                      title="Upcoming Features"
+                      onClick={() => { setWsSubTab('upcoming'); setMobileSidebarOpen(false); }}
+                      className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'upcoming'
+                        ? 'bg-[#171614] text-white font-semibold'
+                        : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
                         }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>Anti-Ban Templates</span>
+                        <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Upcoming</span>
                       </div>
-                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${wsSubTab === 'templates' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
-                        }`}>
-                        105+
+                      <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'upcoming' ? 'bg-white/15 text-white' : 'bg-[#EDF9F2] text-[#128C4A]'}`}>
+                        12
                       </span>
                     </button>
                   </div>
                 </div>
 
-                {/* Bottom Section: Quota Mini-Card & User Account */}
-                <div className="p-3 border-t border-[#E5E5E5] space-y-3 bg-[#FAFAFA]">
-                  {/* Quota Progress Mini Box */}
-                  <div className="p-3 rounded-xl bg-white border border-[#E5E5E5] shadow-2xs space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-mono text-[#8E8B82] uppercase tracking-wider">Daily Quota</span>
-                      <span className="font-semibold text-[#1A1916] font-mono">{msgsToday} / {isUnlimited ? '∞' : dailyLimit.toLocaleString()}</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-[#F0F0F0] rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${isUnlimited ? 'bg-[#25D366]' : usagePct >= 90 ? 'bg-red-500' : usagePct >= 70 ? 'bg-amber-500' : 'bg-[#1A1916]'
-                          }`}
-                        style={{ width: `${isUnlimited ? 100 : Math.max(4, usagePct)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="text-[10px] font-mono text-[#8E8B82]">{isUnlimited ? '∞ Unlimited' : `${remaining.toLocaleString()} left`}</span>
-                      {isStarter ? (
+                {/* Bottom Section: Compact Quota + Account */}
+                <div className="p-2.5 border-t border-[#EAE8E1] space-y-2.5 bg-[#FCFBF9]">
+                  {!sidebarCollapsed && (
+                    <div className="p-2.5 rounded-xl bg-white border border-[#EAE8E1] space-y-1.5">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="font-mono text-[#7D7A72] uppercase">Quota</span>
+                        <span className="font-semibold text-[#171614] font-mono">{msgsToday} / {isUnlimited ? '∞' : dailyLimit.toLocaleString()}</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-[#F0EFEA] rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${isUnlimited ? 'bg-[#128C4A]' : usagePct >= 90 ? 'bg-red-500' : usagePct >= 70 ? 'bg-amber-500' : 'bg-[#171614]'
+                            }`}
+                          style={{ width: `${isUnlimited ? 100 : Math.max(4, usagePct)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono text-[#7D7A72]">{isUnlimited ? 'Unlimited' : `${remaining.toLocaleString()} left`}</span>
                         <button
                           onClick={() => setIsUpgradeModalOpen(true)}
-                          className="text-[10.5px] font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 transition-colors"
-                          title="Manage Active Starter Pro Plan"
+                          className="text-[10px] font-semibold text-[#128C4A] hover:underline cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          <span>Upgraded</span>
+                          {isStarter ? planLabel : 'Upgrade'}
                         </button>
-                      ) : (
-                        <button
-                          onClick={() => setIsUpgradeModalOpen(true)}
-                          className="text-[10.5px] font-semibold text-[#1A1916] hover:underline flex items-center gap-1 cursor-pointer"
-                        >
-                          <Sparkles className="w-3 h-3 text-amber-500" />
-                          <span>Upgrade</span>
-                        </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* User Account Strip */}
-                  <div className="flex items-center justify-between pt-1 px-1">
+                  <div className={`flex items-center ${sidebarCollapsed ? 'lg:flex-col lg:gap-2 justify-between' : 'justify-between px-1'}`}>
                     <div className="flex items-center gap-2 overflow-hidden">
-                      <div className="w-7 h-7 rounded-full bg-[#1A1916] text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 uppercase shadow-2xs">
-                        {(user?.email || 'D')[0]}
+                      <div
+                        title={user?.email || 'Account'}
+                        className="w-7 h-7 rounded-full bg-[#171614] text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 uppercase"
+                      >
+                        {(user?.email || 'W')[0]}
                       </div>
-                      <div className="overflow-hidden">
-                        <p className="text-[11.5px] font-semibold text-[#1A1916] truncate leading-tight">
-                          {user?.email || 'developer'}
+                      <div className={`overflow-hidden ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                        <p className="text-[11.5px] font-semibold text-[#171614] truncate leading-tight">
+                          {user?.email || 'owner'}
                         </p>
-                        <p className="text-[10px] text-[#8E8B82] truncate">
+                        <p className="text-[10px] text-[#7D7A72] truncate">
                           {planLabel}
                         </p>
                       </div>
@@ -1191,377 +1211,138 @@ export default function App() {
                     <button
                       onClick={handleSignOut}
                       title="Sign out"
-                      className="text-[#8E8B82] hover:text-red-600 p-1.5 rounded-lg hover:bg-white transition-colors cursor-pointer"
+                      className="text-[#7D7A72] hover:text-red-600 p-1.5 rounded-lg hover:bg-white transition-colors cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  {/* Back to website button */}
-                  <button
-                    onClick={() => navigateTab('home')}
-                    className="w-full text-center text-[11px] text-[#8E8B82] hover:text-[#1A1916] transition-colors py-1 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3 h-3" />
-                    <span>Back to homepage</span>
-                  </button>
+                  {!sidebarCollapsed && (
+                    <button
+                      onClick={() => navigateTab('home')}
+                      className="w-full text-center text-[11px] text-[#7D7A72] hover:text-[#171614] transition-colors py-0.5 flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3 h-3" />
+                      <span>Homepage</span>
+                    </button>
+                  )}
                 </div>
               </aside>
 
-              {/* MAIN WORKSPACE CONTENT */}
+              {/* MAIN WORKSPACE CONTENT — Full-height, Header-Free */}
               <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-                {/* TOP HEADER (Sticky, modern SaaS styling) */}
-                <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E5E5] px-4 sm:px-8 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setMobileSidebarOpen(true)}
-                      className="lg:hidden p-2 -ml-2 text-gray-600 hover:text-black rounded-lg hover:bg-gray-100 cursor-pointer"
-                      title="Open navigation menu"
-                    >
-                      <Menu className="w-5 h-5" />
-                    </button>
+                {/* Mobile-only compact drawer button (no desktop header bar) */}
+                <div className="lg:hidden px-4 pt-3 flex items-center justify-between">
+                  <button
+                    onClick={() => setMobileSidebarOpen(true)}
+                    className="p-2 rounded-xl bg-white border border-[#EAE8E1] text-[#171614] inline-flex items-center gap-2 text-xs font-medium cursor-pointer"
+                    title="Open navigation"
+                  >
+                    <Menu className="w-4 h-4" />
+                    <span>Menu</span>
+                  </button>
+                </div>
 
-                    <div>
-                      <h2 className="font-sans text-base sm:text-lg font-semibold tracking-tight text-[#1A1916] leading-none">
-                        {wsSubTab === 'overview' && 'Playground & Analytics'}
-                        {wsSubTab === 'npm' && 'NPM SDK & Package'}
-                        {wsSubTab === 'keys' && 'API Keys Manager'}
-                        {wsSubTab === 'logs' && 'Dispatch Audit Logs'}
-                        {wsSubTab === 'device' && 'WhatsApp Gateway Device'}
-                        {wsSubTab === 'docs' && 'REST API Reference'}
-                        {wsSubTab === 'upcoming' && 'Upcoming Features'}
-                      </h2>
-                    </div>
-                  </div>
+                {/* WORKSPACE CONTENT BODY */}
+                <div className={`p-4 sm:p-6 ${wsSubTab === 'automations' ? 'max-w-[1440px]' : 'max-w-6xl'} mx-auto w-full flex-1`}>
+                  {wsSubTab === 'home' && (
+                    <WorkspaceHome
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      stats={stats}
+                      hasOwnDevice={hasOwnDevice}
+                      connectedPhone={stats?.profile?.connected_phone}
+                      msgsToday={msgsToday}
+                      dailyLimit={dailyLimit}
+                      isUnlimited={isUnlimited}
+                      activeApiKey={activeTestKey}
+                      onNavigate={(tab) => { setWsSubTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      onConvertToApi={handleOpenConvertToApi}
+                      onRefreshStats={fetchData}
+                      showToast={showToast}
+                    />
+                  )}
 
-                  {/* Top Header Right Actions */}
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    {/* Remaining Quota Pill */}
-                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E5E5E5] text-xs font-mono">
-                      <span className="w-2 h-2 rounded-full bg-[#0F9B4B]" />
-                      <span className="text-[#1A1916] font-semibold">{isUnlimited ? '∞' : remaining.toLocaleString()}</span>
-                      <span className="text-[#8E8B82]">{isUnlimited ? 'Unlimited' : `/ ${dailyLimit.toLocaleString()} left`}</span>
-                    </div>
+                  {wsSubTab === 'automations' && (
+                    <AutomationsView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      onConvertToApi={handleOpenConvertToApi}
+                      showToast={showToast}
+                    />
+                  )}
 
-                    {showUpgradeBanner ? (
-                      <button
-                        onClick={() => setIsUpgradeModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Upgrade</span>
-                      </button>
-                    ) : isStarter ? (
-                      <button
-                        onClick={() => setIsUpgradeModalOpen(true)}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
-                        title="Manage Starter Pro Plan"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Upgraded</span>
-                      </button>
-                    ) : null}
+                  {wsSubTab === 'crm' && (
+                    <CrmChatsView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      activeApiKey={activeTestKey}
+                      showToast={showToast}
+                    />
+                  )}
 
-                    <button
-                      onClick={() => setIsGenKeyOpen(true)}
-                      className="bg-[#1A1916] hover:bg-[#2C2B27] text-white text-xs font-semibold px-3 sm:px-4 py-2 rounded-lg transition-all shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>New Key</span>
-                    </button>
+                  {wsSubTab === 'broadcast' && (
+                    <BroadcastView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      onNavigate={(tab) => setWsSubTab(tab)}
+                      showToast={showToast}
+                    />
+                  )}
 
-                    <button
-                      onClick={() => {
-                        setWsSubTab('docs');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="text-xs font-medium text-[#6B6860] hover:text-[#1A1916] border border-[#E5E5E5] hover:border-[#B0AEA8] bg-white hover:bg-[#FAFAFA] px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Docs</span>
-                    </button>
-                  </div>
-                </header>
+                  {wsSubTab === 'team' && (
+                    <TeamView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      activeApiKey={activeTestKey}
+                      showToast={showToast}
+                    />
+                  )}
 
-                {/* WORKSPACE TAB CONTENT BODY */}
-                <div className="p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-8 flex-1">
-                  {/* SUBTAB 1: OVERVIEW & PLAYGROUND */}
+                  {wsSubTab === 'community' && (
+                    <CommunityView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      showToast={showToast}
+                    />
+                  )}
+
+                  {wsSubTab === 'device' && (
+                    <DeviceConnectSection
+                      user={user}
+                      stats={stats}
+                      onStatusChange={fetchData}
+                    />
+                  )}
+
+                  {wsSubTab === 'api' && (
+                    <DeveloperHubView
+                      keys={keys}
+                      loadingKeys={loadingKeys}
+                      logs={logs}
+                      loadingLogs={loadingLogs}
+                      hasOwnDevice={hasOwnDevice}
+                      activeKey={activeTestKey}
+                      initialConvertDraft={apiConvertDraft}
+                      onCreateKey={handleCreateKey}
+                      onRevokeKey={handleRevokeKey}
+                      onUpdateKey={handleUpdateKey}
+                      onOpenGenerateKey={() => setIsGenKeyOpen(true)}
+                      onRefreshLogs={fetchData}
+                      showToast={showToast}
+                    />
+                  )}
+
                   {wsSubTab === 'upcoming' && (
                     <div className="-mx-4 sm:-mx-6">
                       <UpcomingFeaturesSection />
                     </div>
-                  )}
-
-                  {wsSubTab === 'overview' && (
-                    <div className="space-y-8">
-                      {/* WhatsApp Gateway Connection Banner */}
-                      <DeviceConnectSection
-                        user={user}
-                        stats={stats}
-                        onStatusChange={fetchData}
-                      />
-
-                      {/* Low Quota / Upgrade Banner */}
-                      {showUpgradeBanner && (
-                        <div className={`p-4 sm:p-5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${isExhausted
-                          ? 'bg-red-50/80 border-red-200 text-red-900 shadow-xs'
-                          : 'bg-amber-50/70 border-amber-200 text-amber-900 shadow-xs'
-                          }`}>
-                          <div className="flex items-start gap-3.5">
-                            <div className={`p-2 rounded-lg shrink-0 ${isExhausted ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
-                              <AlertTriangle className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <h4 className="text-sm font-semibold flex items-center gap-2 flex-wrap">
-                                <span>{isExhausted ? 'Daily Message Limit Exhausted' : 'Daily Quota Running Low'}</span>
-                                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase tracking-wider bg-white/80 border border-current/20">
-                                  {remaining} of {dailyLimit} left
-                                </span>
-                              </h4>
-                              <p className="text-xs opacity-80 mt-1 leading-relaxed max-w-2xl">
-                                {isExhausted
-                                  ? `You have reached your limit of ${dailyLimit} messages for today. Quota resets at 00:00 UTC, or upgrade now to unlock immediate dispatches.`
-                                  : isLowOn80Tier
-                                    ? `You have only ${remaining} messages left today out of your 80 daily quota. Need higher volume? Upgrade to 200/day Starter.`
-                                    : `You have used ${msgsToday} free messages today (${remaining} remaining). Upgrade your quota to keep sending without interruptions.`
-                                }
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                            {!hasOwnDevice && dailyLimit === 5 && (
-                              <button
-                                onClick={() => {
-                                  setWsSubTab('device');
-                                }}
-                                className="px-3.5 py-2 rounded-lg border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
-                              >
-                                Link WhatsApp (80 Free)
-                              </button>
-                            )}
-                            <button
-                              onClick={() => setIsUpgradeModalOpen(true)}
-                              className="px-4 py-2 rounded-lg bg-[#1A1916] hover:bg-[#2C2B27] text-white text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                            >
-                              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                              <span>Upgrade Plan</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Visual KPI Cards Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {/* Card 1: Today Sent */}
-                        <div className="p-5 rounded-xl border border-[#E5E5E5] bg-white shadow-2xs flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-center justify-between text-[#8E8B82] mb-3">
-                              <span className="font-mono text-[11px] uppercase tracking-wider">Dispatched Today</span>
-                              <Send className="w-4 h-4 text-[#1A1916]" />
-                            </div>
-                            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1A1916]">
-                              {msgsToday}
-                            </div>
-                          </div>
-                          <div className="mt-4 pt-3 border-t border-[#E5E5E5] flex items-center justify-between text-[11.5px] text-[#6B6860]">
-                            <span>Daily limit</span>
-                            <span className="font-mono font-medium text-[#1A1916]">{isUnlimited ? '∞ Unlimited' : dailyLimit.toLocaleString()}</span>
-                          </div>
-                        </div>
-
-                        {/* Card 2: Remaining Quota */}
-                        <div className="p-5 rounded-xl border border-[#E5E5E5] bg-white shadow-2xs flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-center justify-between text-[#8E8B82] mb-3">
-                              <span className="font-mono text-[11px] uppercase tracking-wider">Remaining Today</span>
-                              <Clock className="w-4 h-4 text-[#0F9B4B]" />
-                            </div>
-                            <div className={`text-3xl sm:text-4xl font-bold tracking-tight ${!isUnlimited && remaining === 0 ? 'text-red-500' : 'text-[#0F9B4B]'}`}>
-                              {isUnlimited ? '∞' : remaining.toLocaleString()}
-                            </div>
-                          </div>
-                          <div className="mt-4 pt-3 border-t border-[#E5E5E5] flex items-center justify-between text-[11.5px] text-[#6B6860]">
-                            <span>Resets: 00:00 UTC</span>
-                            {showUpgradeBanner ? (
-                              <button
-                                onClick={() => setIsUpgradeModalOpen(true)}
-                                className="text-xs font-semibold text-[#1A1916] hover:underline flex items-center gap-1 cursor-pointer"
-                              >
-                                <Sparkles className="w-3 h-3 text-amber-500" />
-                                <span>Upgrade ↗</span>
-                              </button>
-                            ) : (
-                              <span className="font-mono text-[#8E8B82]">00:00 UTC</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Card 3: Real Deliverability Rate from Message Logs */}
-                        {(() => {
-                          const totalLogged = logs.length;
-                          const deliveredCount = logs.filter(l => l.status === 'delivered' || l.status === 'sent').length;
-                          const failedCount = totalLogged - deliveredCount;
-                          const realRate = totalLogged > 0 ? `${Math.round((deliveredCount / totalLogged) * 1000) / 10}%` : '—';
-                          return (
-                            <div className="p-5 rounded-xl border border-[#E5E5E5] bg-white shadow-2xs flex flex-col justify-between">
-                              <div>
-                                <div className="flex items-center justify-between text-[#8E8B82] mb-3">
-                                  <span className="font-mono text-[11px] uppercase tracking-wider">Success Rate</span>
-                                  <TrendingUp className="w-4 h-4 text-[#25D366]" />
-                                </div>
-                                <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1A1916]">
-                                  {realRate}
-                                </div>
-                              </div>
-                              <div className="mt-4 pt-3 border-t border-[#E5E5E5] flex items-center justify-between text-[11.5px] text-[#6B6860]">
-                                <span>Failed / Errors</span>
-                                <span className={`font-mono font-medium ${failedCount > 0 ? 'text-red-600' : 'text-[#0F9B4B]'}`}>
-                                  {failedCount}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })()}
-
-                        {/* Card 4: Active API Keys */}
-                        <div className="p-5 rounded-xl border border-[#E5E5E5] bg-white shadow-2xs flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-center justify-between text-[#8E8B82] mb-3">
-                              <span className="font-mono text-[11px] uppercase tracking-wider">API Keys</span>
-                              <Key className="w-4 h-4 text-[#1A1916]" />
-                            </div>
-                            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1A1916]">
-                              {keys.length}
-                            </div>
-                          </div>
-                          <div className="mt-4 pt-3 border-t border-[#E5E5E5] flex items-center justify-between text-[11.5px] text-[#6B6860]">
-                            <button
-                              onClick={() => setIsGenKeyOpen(true)}
-                              className="text-[#1A1916] hover:underline font-medium text-[11px] cursor-pointer"
-                            >
-                              + Generate new
-                            </button>
-                            <span className="font-mono text-[#8E8B82]">X-API-Key</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Visual Quota Progress Strip */}
-                      <div className="p-5 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA]">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-[12px] font-medium text-[#1A1916]">Daily Message Limit Usage</span>
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono text-[11px] text-[#6B6860]">
-                              {isUnlimited ? `${msgsToday} sent · ∞ Unlimited` : `${msgsToday} of ${dailyLimit.toLocaleString()} sent (${usagePct}%)`}
-                            </span>
-                            {showUpgradeBanner && (
-                              <button
-                                onClick={() => setIsUpgradeModalOpen(true)}
-                                className="text-[11px] font-semibold text-[#1A1916] hover:underline flex items-center gap-1 cursor-pointer"
-                              >
-                                <Sparkles className="w-3 h-3 text-amber-500" />
-                                <span>Upgrade Plan ↗</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <div className="h-2 w-full bg-[#E5E5E5] rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${usagePct >= 90 ? 'bg-red-500' : usagePct >= 70 ? 'bg-amber-500' : 'bg-[#1A1916]'
-                              }`}
-                            style={{ width: `${Math.max(4, usagePct)}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Recent Dispatches Section */}
-                      <div className="border border-[#E5E5E5] rounded-xl p-6 bg-white shadow-2xs">
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h3 className="text-[16px] font-semibold text-[#1A1916]">Recent Dispatches</h3>
-                            <p className="text-[12px] text-[#8E8B82]">Last outbound messages dispatched from your account.</p>
-                          </div>
-                          <button
-                            onClick={() => setWsSubTab('logs')}
-                            className="text-[12px] font-medium text-[#6B6860] hover:text-[#1A1916] underline underline-offset-4 cursor-pointer"
-                          >
-                            View all logs →
-                          </button>
-                        </div>
-                        <MessageLogs
-                          logs={logs.slice(0, 5)}
-                          loading={loadingLogs}
-                          onRefresh={fetchData}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* SUBTAB 2: NPM SDK & INSTALL */}
-                  {wsSubTab === 'npm' && (
-                    <NpmSdkSection
-                      activeKey={activeTestKey}
-                      onOpenGenerateKey={() => setIsGenKeyOpen(true)}
-                    />
-                  )}
-
-                  {/* SUBTAB 3: API KEYS */}
-                  {wsSubTab === 'keys' && (
-                    <ApiKeysManager
-                      keys={keys}
-                      loading={loadingKeys}
-                      onCreateKey={handleCreateKey}
-                      onRevokeKey={handleRevokeKey}
-                      onUpdateKey={handleUpdateKey}
-                      hasOwnDevice={hasOwnDevice}
-                    />
-                  )}
-
-                  {/* SUBTAB 4: LOGS */}
-                  {wsSubTab === 'logs' && (
-                    <div className="border border-[#E5E5E5] rounded-xl p-6 bg-white shadow-2xs">
-                      <div className="flex items-center justify-between mb-4">
-                        <div>
-                          <h3 className="text-[16px] font-semibold text-[#1A1916]">Dispatch History</h3>
-                          <p className="text-[12.5px] text-[#6B6860]">Detailed audit records of all outbound messages.</p>
-                        </div>
-                        <button
-                          onClick={fetchData}
-                          className="p-2 border border-[#E5E5E5] rounded hover:border-[#B0AEA8] text-[#6B6860] cursor-pointer"
-                          title="Refresh logs"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <MessageLogs
-                        logs={logs}
-                        loading={loadingLogs}
-                        onRefresh={fetchData}
-                      />
-                    </div>
-                  )}
-
-                  {/* SUBTAB 5: WHATSAPP GATEWAY DEVICE */}
-                  {wsSubTab === 'device' && (
-                    <div className="space-y-6">
-                      <DeviceConnectSection
-                        user={user}
-                        stats={stats}
-                        onStatusChange={fetchData}
-                      />
-                    </div>
-                  )}
-
-                  {/* SUBTAB 6: API DOCS */}
-                  {wsSubTab === 'docs' && (
-                    <ApiDocs />
-                  )}
-
-                  {/* SUBTAB 7: ANTI-BAN TEMPLATES */}
-                  {wsSubTab === 'templates' && (
-                    <AntiBanTemplates />
                   )}
                 </div>
               </div>

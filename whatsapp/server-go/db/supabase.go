@@ -175,6 +175,22 @@ func (s *Service) rest(method, path string, body any, extraHeaders map[string]st
 	return data, resp.Header, resp.StatusCode, nil
 }
 
+func (s *Service) FindProfileByEmail(email string) *Profile {
+	clean := strings.ToLower(strings.TrimSpace(email))
+	if !strings.Contains(clean, "@") {
+		return nil
+	}
+	query := "/rest/v1/profiles?email=eq." + url.QueryEscape(clean) + "&select=*"
+	data, _, status, err := s.rest("GET", query, nil, nil)
+	if err == nil && status == 200 {
+		var rows []Profile
+		if json.Unmarshal(data, &rows) == nil && len(rows) > 0 {
+			return &rows[0]
+		}
+	}
+	return nil
+}
+
 func (s *Service) ResolveUser(identifier string) (*Profile, error) {
 	clean := strings.TrimSpace(identifier)
 	if clean == "" {
@@ -442,7 +458,6 @@ func (s *Service) GetUserKeys(userID string) ([]ApiKeyRecord, error) {
 			KeyPrefix:      r.KeyPrefix,
 			Name:           meta.Name,
 			AllowedOrigins: meta.AllowedOrigins,
-			RawKey:         meta.RawKey,
 			IsActive:       r.IsActive,
 			CreatedAt:      r.CreatedAt,
 			LastUsedAt:     r.LastUsedAt,
@@ -461,7 +476,8 @@ func (s *Service) CreateApiKey(userID, name, origins string) (string, *ApiKeyRec
 	rawKey := "wh_live_" + hex.EncodeToString(b)
 	keyHash := HashKey(rawKey)
 	prefix := rawKey[:14] + "..."
-	metaName := EncodeKeyMeta(name, origins, rawKey)
+	// Never persist raw API keys in plaintext in DB metadata; only store SHA-256 hash + prefix
+	metaName := EncodeKeyMeta(name, origins, "")
 
 	data, _, status, err := s.rest("POST", "/rest/v1/api_keys", map[string]any{
 		"user_id":    prof.ID,

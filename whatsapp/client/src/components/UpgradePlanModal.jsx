@@ -5,8 +5,10 @@ import {
   Check,
   RefreshCw,
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  MapPin
 } from 'lucide-react';
+import { isAddressComplete } from '../lib/usernameValidator';
 
 const loadRazorpayScript = () => {
   return new Promise((resolve) => {
@@ -42,6 +44,17 @@ export function UpgradePlanModal({
   const [payError, setPayError] = useState(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
 
+  // Billing address state: required at payment time if skipped during signup
+  const [billingAddress, setBillingAddress] = useState(() => ({
+    line1: user?.address?.line1 || '',
+    city: user?.address?.city || '',
+    state: user?.address?.state || '',
+    postalCode: user?.address?.postalCode || '',
+    country: user?.address?.country || 'India'
+  }));
+  const [hasSavedAddress, setHasSavedAddress] = useState(() => isAddressComplete(user?.address));
+  const [editingAddress, setEditingAddress] = useState(false);
+
   const userHeaders = {
     ...(user?.id ? { 'x-user-id': user.id } : {}),
     ...(user?.email ? { 'x-user-email': user.email } : {})
@@ -65,6 +78,27 @@ export function UpgradePlanModal({
       })
       .catch(() => {});
     loadRazorpayScript();
+
+    // Sync latest saved billing address from server account record
+    api('/api/user/account', { headers: userHeaders })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        const addr = d?.account?.address;
+        if (addr && isAddressComplete(addr)) {
+          setBillingAddress({
+            line1: addr.line1 || '',
+            city: addr.city || '',
+            state: addr.state || '',
+            postalCode: addr.postalCode || '',
+            country: addr.country || 'India'
+          });
+          setHasSavedAddress(true);
+          setEditingAddress(false);
+        } else {
+          setHasSavedAddress(isAddressComplete(user?.address));
+        }
+      })
+      .catch(() => {});
   }, [isOpen]);
 
   useEffect(() => {
@@ -83,17 +117,53 @@ export function UpgradePlanModal({
   const isPaid = currentPlan === 'basic' || currentPlan === 'pro';
 
   const handleAutoPayCheckout = async () => {
-    setLoadingPay(true);
     setPayError(null);
 
+    // Require and record billing address before starting payment if skipped earlier
+    if (!isAddressComplete(billingAddress)) {
+      setEditingAddress(true);
+      setPayError('Please enter your billing street address, city, and PIN/postal code before payment.');
+      return;
+    }
+
+    setLoadingPay(true);
+
     try {
+      // Persist billing address on server + local session before opening Razorpay
+      try {
+        const addrRes = await api('/api/user/account', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...userHeaders
+          },
+          body: JSON.stringify({ address: billingAddress })
+        });
+        if (addrRes.ok) {
+          setHasSavedAddress(true);
+          setEditingAddress(false);
+          try {
+            const raw = localStorage.getItem('wh_user') || sessionStorage.getItem('wh_user');
+            if (raw) {
+              const updated = { ...JSON.parse(raw), address: billingAddress, hasAddress: true, addressSkipped: false };
+              localStorage.setItem('wh_user', JSON.stringify(updated));
+              sessionStorage.setItem('wh_user', JSON.stringify(updated));
+            }
+          } catch { }
+        }
+      } catch { }
+
       const res = await api('/api/payments/razorpay/create-subscription', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...userHeaders
         },
-        body: JSON.stringify({ plan: selectedPlan, amount: activePrice })
+        body: JSON.stringify({
+          plan: selectedPlan,
+          amount: activePrice,
+          billingAddress
+        })
       });
       const data = await res.json();
 
@@ -115,7 +185,7 @@ export function UpgradePlanModal({
         subscription_id: data.subscriptionId,
         name: data.name || 'Whape',
         description: `${activeTitle} Plan — ₹${activePrice}/mo`,
-        prefill: { email: user?.email || '', contact: '' },
+        prefill: { email: user?.email || '', contact: user?.phone || '' },
         theme: { color: '#1A1916' },
         handler: async function (response) {
           setVerifying(true);
@@ -130,7 +200,8 @@ export function UpgradePlanModal({
                 plan: selectedPlan,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_subscription_id: response.razorpay_subscription_id,
-                razorpay_signature: response.razorpay_signature
+                razorpay_signature: response.razorpay_signature,
+                billingAddress
               })
             });
             const verifyData = await verifyRes.json();
@@ -281,6 +352,76 @@ export function UpgradePlanModal({
                 </li>
               </ul>
             </div>
+
+            {!isAlreadyOnSelected && (
+              <div className="p-4 rounded-xl border border-[#EAE8E1] bg-[#FAF9F6] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171614]">
+                    <MapPin className="w-3.5 h-3.5 text-[#128C4A]" />
+                    <span>Billing Address</span>
+                    {!hasSavedAddress && <span className="text-[10.5px] font-normal text-amber-700">(Required)</span>}
+                  </div>
+                  {hasSavedAddress && !editingAddress && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingAddress(true)}
+                      className="text-[11px] font-medium text-[#66635B] hover:text-[#171614] underline cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+
+                {hasSavedAddress && !editingAddress ? (
+                  <p className="text-xs text-[#66635B] leading-relaxed">
+                    {billingAddress.line1}, {billingAddress.city}
+                    {billingAddress.state ? `, ${billingAddress.state}` : ''} — {billingAddress.postalCode}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      placeholder="Street / Building / Area *"
+                      value={billingAddress.line1}
+                      onChange={(e) => setBillingAddress({ ...billingAddress, line1: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-[#D9D6CE] text-xs outline-none focus:border-[#171614]"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="City *"
+                        value={billingAddress.city}
+                        onChange={(e) => setBillingAddress({ ...billingAddress, city: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#D9D6CE] text-xs outline-none focus:border-[#171614]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="State"
+                        value={billingAddress.state}
+                        onChange={(e) => setBillingAddress({ ...billingAddress, state: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#D9D6CE] text-xs outline-none focus:border-[#171614]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="PIN / Postal Code *"
+                        value={billingAddress.postalCode}
+                        onChange={(e) => setBillingAddress({ ...billingAddress, postalCode: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#D9D6CE] text-xs font-mono outline-none focus:border-[#171614]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Country"
+                        value={billingAddress.country}
+                        onChange={(e) => setBillingAddress({ ...billingAddress, country: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-[#D9D6CE] text-xs outline-none focus:border-[#171614]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {payError && (
               <div className="py-2.5 px-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">

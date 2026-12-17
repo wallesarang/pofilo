@@ -60,20 +60,22 @@ type sendResp struct {
 }
 
 type Session struct {
-	ID              string
-	Dir             string
-	mu              sync.RWMutex
-	client          *whatsmeow.Client
-	container       *sqlstore.Container
-	ready           bool
-	phone           string
-	qrDataURL       string
-	qrRaw           string
-	lastQrAt        time.Time
-	totalDispatched int
-	lastDispatched  time.Time
-	queue           chan sendJob
-	stopCh          chan struct{}
+	ID                string
+	Dir               string
+	IsUserSession     bool
+	onIncomingMessage func(userID, phone, pushName, text string)
+	mu                sync.RWMutex
+	client            *whatsmeow.Client
+	container         *sqlstore.Container
+	ready             bool
+	phone             string
+	qrDataURL         string
+	qrRaw             string
+	lastQrAt          time.Time
+	totalDispatched   int
+	lastDispatched    time.Time
+	queue             chan sendJob
+	stopCh            chan struct{}
 }
 
 func newSession(id, dir string) *Session {
@@ -170,7 +172,7 @@ func (s *Session) Init() error {
 	cli := whatsmeow.NewClient(deviceStore, waLog.Noop)
 
 	cli.AddEventHandler(func(evt any) {
-		switch evt.(type) {
+		switch e := evt.(type) {
 		case *events.Connected:
 			s.mu.Lock()
 			s.ready = true
@@ -192,6 +194,31 @@ func (s *Session) Init() error {
 			s.phone = ""
 			s.mu.Unlock()
 			_ = os.RemoveAll(s.Dir)
+		case *events.Message:
+			if !s.IsUserSession || s.onIncomingMessage == nil || e == nil || e.Message == nil {
+				return
+			}
+			if e.Info.IsFromMe || e.Info.IsGroup || e.Info.Chat.Server == "broadcast" || e.Info.Chat.Server == "newsletter" {
+				return
+			}
+			text := strings.TrimSpace(e.Message.GetConversation())
+			if text == "" && e.Message.GetExtendedTextMessage() != nil {
+				text = strings.TrimSpace(e.Message.GetExtendedTextMessage().GetText())
+			}
+			if text == "" {
+				return
+			}
+			senderPhone := e.Info.Sender.User
+			if senderPhone == "" {
+				senderPhone = e.Info.Chat.User
+			}
+			if senderPhone == "" {
+				return
+			}
+			pushName := strings.TrimSpace(e.Info.PushName)
+			cb := s.onIncomingMessage
+			uid := s.ID
+			go cb(uid, senderPhone, pushName, text)
 		}
 	})
 
@@ -306,11 +333,12 @@ func parseTargetJID(target string, isChannel bool) (types.JID, string) {
 }
 
 type Manager struct {
-	AdmDir       string
-	WaDir        string
-	mu           sync.RWMutex
-	adminPool    map[string]*Session
-	userSessions map[string]*Session
+	AdmDir            string
+	WaDir             string
+	OnIncomingMessage func(userID, phone, pushName, text string)
+	mu                sync.RWMutex
+	adminPool         map[string]*Session
+	userSessions      map[string]*Session
 }
 
 func NewManager(baseDir string) *Manager {
@@ -356,6 +384,8 @@ func (m *Manager) AutoLoad() {
 				dir := filepath.Join(m.WaDir, id)
 				if _, err := os.Stat(filepath.Join(dir, "store.db")); err == nil {
 					s := newSession(id, dir)
+					s.IsUserSession = true
+					s.onIncomingMessage = m.dispatchIncoming
 					m.userSessions[id] = s
 					go func(sess *Session) { _ = sess.Init() }(s)
 				}
@@ -393,6 +423,8 @@ func (m *Manager) GetUserSession(userID string, autoInit bool) *Session {
 	s := m.userSessions[safe]
 	if s == nil {
 		s = newSession(safe, filepath.Join(m.WaDir, safe))
+		s.IsUserSession = true
+		s.onIncomingMessage = m.dispatchIncoming
 		m.userSessions[safe] = s
 	}
 	m.mu.Unlock()
@@ -546,6 +578,12 @@ func (m *Manager) DisconnectUser(userID string) {
 		s.Logout()
 	} else {
 		_ = os.RemoveAll(filepath.Join(m.WaDir, safe))
+	}
+}
+
+func (m *Manager) dispatchIncoming(userID, phone, pushName, text string) {
+	if m.OnIncomingMessage != nil {
+		m.OnIncomingMessage(userID, phone, pushName, text)
 	}
 }
 
