@@ -503,7 +503,12 @@ export default function App() {
       });
     };
     window.addEventListener('focus', onFocus);
-    const timer = setInterval(fetchData, 15000);
+    const timer = setInterval(() => {
+      fetchData();
+      fetchWorkspaceOverview(uid).then((ov) => {
+        if (ov) setWorkspaceData(ov);
+      });
+    }, 8000);
     return () => {
       window.removeEventListener('focus', onFocus);
       clearInterval(timer);

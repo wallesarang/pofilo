@@ -47,7 +47,8 @@ const BLOCK_LIBRARY = [
       slots: '10:00 AM, 12:30 PM, 4:00 PM, 6:30 PM',
       duration: '30 mins',
       collectName: true,
-      confirmText: 'Reply with your preferred time slot to confirm your booking.'
+      confirmText: 'Reply with your preferred time slot to confirm your booking.',
+      bookedReply: 'Booked! Your slot ({answer}) is confirmed. We will see you then!'
     }
   },
   {
@@ -59,7 +60,8 @@ const BLOCK_LIBRARY = [
     defaultConfig: {
       question: 'Could you please share your name and preferred date?',
       saveAs: 'Customer Details',
-      options: ''
+      options: '',
+      afterReply: 'Thanks! We saved your details ({answer}). Our team will follow up shortly.'
     }
   },
   {
@@ -927,6 +929,11 @@ export default function AutomationsView({
                       <div className="mt-2.5 px-2.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#F0EFEA] text-[12px] text-[#66635B] line-clamp-2">
                         {summarizeStep(step, products)}
                       </div>
+                      {(step.type === 'booking' || step.type === 'question') && (
+                        <div className="mt-1.5 text-[10.5px] text-[#128C4A] font-medium">
+                          Waits for reply → saves to CRM → runs next step
+                        </div>
+                      )}
 
                       {/* Bottom Output Port */}
                       <span className={`absolute left-1/2 -bottom-[7px] -translate-x-1/2 w-3 h-3 rounded-full border-2 border-white ${isRan ? 'bg-[#25D366]' : 'bg-[#171614]'}`} />
@@ -1137,12 +1144,24 @@ export default function AutomationsView({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">Confirmation prompt</label>
+                        <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">Slot prompt (sent first)</label>
                         <textarea
-                          rows={3}
+                          rows={2}
                           value={selectedStep.config.confirmText || ''}
                           onChange={(e) => updateStepConfig(selectedStep.id, { confirmText: e.target.value })}
                           className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] text-xs outline-none resize-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">
+                          After customer replies <span className="text-[#9A968C] font-normal">(use {'{answer}'})</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={selectedStep.config.bookedReply || ''}
+                          onChange={(e) => updateStepConfig(selectedStep.id, { bookedReply: e.target.value })}
+                          placeholder="Booked! Your slot ({answer}) is confirmed."
+                          className="w-full px-3 py-2 rounded-xl bg-[#EDF9F2]/40 border border-[#CBEFD9] text-xs outline-none resize-none"
                         />
                       </div>
                     </>
@@ -1178,6 +1197,18 @@ export default function AutomationsView({
                           onChange={(e) => updateStepConfig(selectedStep.id, { options: e.target.value })}
                           placeholder="Morning, Afternoon, Evening"
                           className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">
+                          Reply after answer <span className="text-[#9A968C] font-normal">(if last step)</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={selectedStep.config.afterReply || ''}
+                          onChange={(e) => updateStepConfig(selectedStep.id, { afterReply: e.target.value })}
+                          placeholder="Thanks! We saved your details ({answer})."
+                          className="w-full px-3 py-2 rounded-xl bg-[#EDF9F2]/40 border border-[#CBEFD9] text-xs outline-none resize-none"
                         />
                       </div>
                     </>

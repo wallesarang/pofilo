@@ -407,28 +407,43 @@ func main() {
 		if replyTarget == "" {
 			replyTarget = phone
 		}
-		replyText, matchedName := wsMgr.EvaluateIncoming(userID, text, isNew)
-		if strings.TrimSpace(replyText) == "" {
-			return
-		}
 		if !canAutoReply(userID, replyTarget) {
 			log.Printf("[WS %s] Auto-reply rate limited for %s (anti-loop guard)", userID, replyTarget)
+			return
+		}
+		actions, matchedName := wsMgr.RunIncomingWorkflow(userID, replyTarget, phone, pushName, text, isNew)
+		if len(actions) == 0 {
 			return
 		}
 		preStats, statsErr := database.GetUserStats(userID, true)
 		if statsErr != nil || (!preStats.IsUnlimited && preStats.RemainingToday <= 0) {
 			return
 		}
-		msgID, disp, _, sendErr := waMgr.SendMessage(userID, replyTarget, replyText, false, true)
-		if sendErr != nil {
-			log.Printf("[WS %s] Auto-reply '%s' failed for %s: %v", userID, matchedName, replyTarget, sendErr)
-			return
+		sentAny := false
+		for _, act := range actions {
+			if act.DelaySec > 0 {
+				time.Sleep(time.Duration(act.DelaySec) * time.Second)
+			}
+			dest := replyTarget
+			if act.Type == "notify_team" && act.Target != "" {
+				dest = act.Target
+			}
+			msgID, disp, _, sendErr := waMgr.SendMessage(userID, dest, act.Text, false, true)
+			if sendErr != nil {
+				log.Printf("[WS %s] Action '%s' (%s) failed for %s: %v", userID, matchedName, act.Type, dest, sendErr)
+				continue
+			}
+			sentAny = true
+			_, _ = database.CheckAndIncrementQuota(userID, true)
+			if act.Type == "reply" {
+				_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", act.Text)
+			}
+			database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+act.Text, "delivered", msgID, "")
+			log.Printf("[WS %s] Executed '%s' (%s) -> %s (msgId=%s)", userID, matchedName, act.Type, dest, msgID)
 		}
-		recordAutoReply(userID, replyTarget)
-		_, _ = database.CheckAndIncrementQuota(userID, true)
-		_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", replyText)
-		database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+replyText, "delivered", msgID, "")
-		log.Printf("[WS %s] Auto-replied '%s' to %s (msgId=%s)", userID, matchedName, replyTarget, msgID)
+		if sentAny {
+			recordAutoReply(userID, replyTarget)
+		}
 	}
 
 	mux := http.NewServeMux()

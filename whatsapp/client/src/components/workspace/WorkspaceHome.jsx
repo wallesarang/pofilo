@@ -14,7 +14,7 @@ import {
   Loader2,
   Check
 } from 'lucide-react';
-import { sendWorkspaceMessage, upsertWorkspaceAutomation } from '../../lib/workspaceApi';
+import { sendWorkspaceMessage, upsertWorkspaceAutomation, fetchWorkspaceOverview } from '../../lib/workspaceApi';
 
 const QUICK_PRESETS = [
   {
@@ -87,6 +87,9 @@ export default function WorkspaceHome({
       setMessage('');
       if (showToast) showToast('Message sent on WhatsApp');
       if (onRefreshStats) onRefreshStats();
+      fetchWorkspaceOverview(userId).then((ov) => {
+        if (ov && setWorkspace) setWorkspace(ov);
+      });
     } else {
       setSendFeedback({ ok: false, text: res.error || 'Could not send message.' });
     }

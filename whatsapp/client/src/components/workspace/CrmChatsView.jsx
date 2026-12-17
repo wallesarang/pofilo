@@ -390,6 +390,25 @@ export default function CrmChatsView({
                   </div>
                 </div>
 
+                {/* Saved Automation Answers / Booking Notes Banner */}
+                {activeContact.notes && (
+                  <div className="px-5 py-2.5 bg-[#EDF9F2]/60 border-b border-[#CBEFD9] flex items-start justify-between gap-3">
+                    <div className="text-xs text-[#171614] whitespace-pre-wrap leading-relaxed">
+                      <span className="font-semibold text-[#128C4A] block text-[10.5px] font-mono uppercase mb-0.5">
+                        Recorded Details &amp; Bookings
+                      </span>
+                      {activeContact.notes}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateContactField({ notes: '' })}
+                      className="text-[11px] text-[#7D7A72] hover:text-[#171614] shrink-0 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 {/* Messages Thread */}
                 <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[340px]">
                   {(activeContact.messages || []).length === 0 ? (
