@@ -210,19 +210,20 @@ func (s *Service) ResolveUser(identifier string) (*Profile, error) {
 		}
 	}
 
-	// If email not found, create via Supabase Auth Admin + upsert profile
+	// If email not found in profiles, create or recover from Supabase Auth Admin + upsert profile
 	if strings.Contains(clean, "@") {
 		email := strings.ToLower(clean)
 		role, plan, limit := "user", "free", 300
 		if email == "sarangwalle@gmail.com" {
 			role, plan, limit = "admin", "pro", 5000
 		}
+
+		var userID string
 		authData, _, authStatus, _ := s.rest("POST", "/auth/v1/admin/users", map[string]any{
 			"email":         email,
 			"email_confirm": true,
 			"user_metadata": map[string]string{"role": role},
 		}, nil)
-		var userID string
 		if authStatus >= 200 && authStatus < 300 {
 			var created struct {
 				ID string `json:"id"`
@@ -230,18 +231,53 @@ func (s *Service) ResolveUser(identifier string) (*Profile, error) {
 			_ = json.Unmarshal(authData, &created)
 			userID = created.ID
 		}
-		if userID != "" {
-			prof := Profile{
-				ID:         userID,
-				Email:      email,
-				Role:       role,
-				Plan:       plan,
-				DailyLimit: limit,
-				UpdatedAt:  time.Now().UTC().Format(time.RFC3339),
+
+		// If user already exists in Supabase auth.users (422), look up their existing Auth UUID
+		if userID == "" {
+			for page := 1; page <= 5 && userID == ""; page++ {
+				listPath := fmt.Sprintf("/auth/v1/admin/users?page=%d&per_page=100", page)
+				uData, _, uStatus, _ := s.rest("GET", listPath, nil, nil)
+				if uStatus != 200 {
+					break
+				}
+				var payload struct {
+					Users []struct {
+						ID    string `json:"id"`
+						Email string `json:"email"`
+					} `json:"users"`
+				}
+				if json.Unmarshal(uData, &payload) != nil || len(payload.Users) == 0 {
+					break
+				}
+				for _, u := range payload.Users {
+					if strings.EqualFold(strings.TrimSpace(u.Email), email) {
+						userID = u.ID
+						break
+					}
+				}
+				if len(payload.Users) < 100 {
+					break
+				}
 			}
-			_, _, _, _ = s.rest("POST", "/rest/v1/profiles", prof, map[string]string{"Prefer": "resolution=merge-duplicates"})
-			return &prof, nil
 		}
+
+		// Final deterministic UUID fallback so verified OTP logins never fail on Auth Admin hiccups
+		if userID == "" {
+			h := sha256.Sum256([]byte("whape-user:" + email))
+			userID = fmt.Sprintf("%08x-%04x-4%03x-a%03x-%012x",
+				h[0:4], h[4:6], uint16(h[6])<<4|uint16(h[7]>>4), uint16(h[8])<<4|uint16(h[9]>>4), h[10:16])
+		}
+
+		prof := Profile{
+			ID:         userID,
+			Email:      email,
+			Role:       role,
+			Plan:       plan,
+			DailyLimit: limit,
+			UpdatedAt:  time.Now().UTC().Format(time.RFC3339),
+		}
+		_, _, _, _ = s.rest("POST", "/rest/v1/profiles", prof, map[string]string{"Prefer": "resolution=merge-duplicates"})
+		return &prof, nil
 	}
 
 	return nil, fmt.Errorf("user not found: %s", clean)

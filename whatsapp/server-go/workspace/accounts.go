@@ -1,4 +1,4 @@
-package workspace
+ package workspace
 
 import (
 	"fmt"
@@ -54,12 +54,36 @@ func (a BillingAddress) Sanitized() BillingAddress {
 type AccountRecord struct {
 	UserID         string         `json:"userId"`
 	Email          string         `json:"email"`
+	CanonicalEmail string         `json:"canonicalEmail,omitempty"`
 	Phone          string         `json:"phone"`
+	PhoneVerified  bool           `json:"phoneVerified"`
+	EmailVerified  bool           `json:"emailVerified"`
 	Username       string         `json:"username"`
 	Address        BillingAddress `json:"address"`
 	AddressSkipped bool           `json:"addressSkipped"`
 	CreatedAt      string         `json:"createdAt"`
 	UpdatedAt      string         `json:"updatedAt"`
+}
+
+// CanonicalEmail prevents creating duplicate accounts using Gmail dot-tricks or +aliases
+// (e.g. w.a.l.l.e+2@gmail.com -> walle@gmail.com).
+func CanonicalEmail(raw string) string {
+	e := strings.ToLower(strings.TrimSpace(raw))
+	parts := strings.Split(e, "@")
+	if len(parts) != 2 {
+		return e
+	}
+	local, domain := parts[0], parts[1]
+	if domain == "googlemail.com" {
+		domain = "gmail.com"
+	}
+	if plusIdx := strings.Index(local, "+"); plusIdx >= 0 {
+		local = local[:plusIdx]
+	}
+	if domain == "gmail.com" {
+		local = strings.ReplaceAll(local, ".", "")
+	}
+	return local + "@" + domain
 }
 
 type UsernameCheckResult struct {
@@ -199,8 +223,9 @@ func (s *AccountStore) FindByIdentifier(raw string) (*AccountRecord, string) {
 
 	if strings.Contains(trimmed, "@") {
 		email := strings.ToLower(trimmed)
+		canon := CanonicalEmail(email)
 		for i := range list {
-			if strings.EqualFold(list[i].Email, email) {
+			if strings.EqualFold(list[i].Email, email) || CanonicalEmail(list[i].Email) == canon {
 				rec := list[i]
 				return &rec, "email"
 			}
@@ -252,16 +277,40 @@ func (s *AccountStore) FindByEmail(email string) *AccountRecord {
 	if e == "" {
 		return nil
 	}
+	canon := CanonicalEmail(e)
 	s.mu.RLock()
 	list := s.loadLocked()
 	s.mu.RUnlock()
 	for i := range list {
-		if strings.EqualFold(list[i].Email, e) {
+		if strings.EqualFold(list[i].Email, e) || CanonicalEmail(list[i].Email) == canon {
 			rec := list[i]
 			return &rec
 		}
 	}
 	return nil
+}
+
+func (s *AccountStore) FindDuplicate(email, phone, excludeUserID string) (string, *AccountRecord) {
+	canon := CanonicalEmail(email)
+	normPhone := NormalizePhone(phone)
+	s.mu.RLock()
+	list := s.loadLocked()
+	s.mu.RUnlock()
+	for i := range list {
+		acc := list[i]
+		if excludeUserID != "" && acc.UserID == excludeUserID {
+			continue
+		}
+		if canon != "" && strings.Contains(canon, "@") && CanonicalEmail(acc.Email) == canon {
+			rec := acc
+			return "email", &rec
+		}
+		if normPhone != "" && acc.Phone != "" && NormalizePhone(acc.Phone) == normPhone {
+			rec := acc
+			return "phone", &rec
+		}
+	}
+	return "", nil
 }
 
 func (s *AccountStore) IsPhoneTaken(phone, excludeUserID string) bool {
@@ -291,6 +340,7 @@ func (s *AccountStore) UpsertAccount(rec AccountRecord) (AccountRecord, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	rec.Email = strings.ToLower(strings.TrimSpace(rec.Email))
+	rec.CanonicalEmail = CanonicalEmail(rec.Email)
 	if rec.Phone != "" {
 		rec.Phone = NormalizePhone(rec.Phone)
 	}
@@ -303,17 +353,20 @@ func (s *AccountStore) UpsertAccount(rec AccountRecord) (AccountRecord, error) {
 	}
 	rec.Address = rec.Address.Sanitized()
 
-	// Uniqueness checks for username and phone across other accounts
+	// Strict duplicate-account protection across email (including Gmail alias/dot tricks), phone, and username
 	for _, other := range list {
 		isSame := (rec.UserID != "" && other.UserID == rec.UserID) || (rec.Email != "" && strings.EqualFold(other.Email, rec.Email))
 		if isSame {
 			continue
 		}
+		if rec.CanonicalEmail != "" && strings.Contains(rec.CanonicalEmail, "@") && CanonicalEmail(other.Email) == rec.CanonicalEmail {
+			return rec, fmt.Errorf("An account already exists with this email. Creating a second account is not allowed.")
+		}
 		if rec.Username != "" && strings.EqualFold(other.Username, rec.Username) {
 			return rec, fmt.Errorf("This username is already taken.")
 		}
 		if rec.Phone != "" && other.Phone != "" && NormalizePhone(other.Phone) == rec.Phone {
-			return rec, fmt.Errorf("This phone number is already registered to another account.")
+			return rec, fmt.Errorf("This phone number is already linked to another account. Second accounts are not allowed.")
 		}
 	}
 
@@ -325,9 +378,16 @@ func (s *AccountStore) UpsertAccount(rec AccountRecord) (AccountRecord, error) {
 			}
 			if rec.Email != "" {
 				existing.Email = rec.Email
+				existing.CanonicalEmail = CanonicalEmail(rec.Email)
 			}
 			if rec.Phone != "" {
 				existing.Phone = rec.Phone
+			}
+			if rec.PhoneVerified {
+				existing.PhoneVerified = true
+			}
+			if rec.EmailVerified {
+				existing.EmailVerified = true
 			}
 			if rec.Username != "" {
 				existing.Username = rec.Username

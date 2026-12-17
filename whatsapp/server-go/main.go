@@ -28,10 +28,13 @@ import (
 )
 
 type otpRecord struct {
-	Code      string
-	ExpiresAt time.Time
-	SentAt    time.Time
-	Attempts  int
+	Code            string
+	PhoneCode       string
+	Phone           string
+	RequirePhoneOTP bool
+	ExpiresAt       time.Time
+	SentAt          time.Time
+	Attempts        int
 }
 
 type rateWindow struct {
@@ -691,8 +694,38 @@ func main() {
 			existingAcc = accStore.FindByEmail(email)
 		}
 
-		// New user validation: must provide email, phone, and valid available Instagram-style username
-		if body.IsNewUser || (existingAcc == nil && database.FindProfileByEmail(email) == nil && (body.Username != "" || body.Phone != "")) {
+		// Strict duplicate / second-account prevention for new registrations
+		existingSupabase := database.FindProfileByEmail(email)
+		if body.IsNewUser {
+			if dupField, _ := accStore.FindDuplicate(email, phone, ""); dupField != "" {
+				msg := "An account already exists with this " + dupField + ". Creating a second account is not allowed — please sign in instead."
+				writeJSON(w, 409, map[string]any{"success": false, "code": "DUPLICATE_ACCOUNT", "error": msg})
+				return
+			}
+			if existingSupabase != nil {
+				writeJSON(w, 409, map[string]any{
+					"success": false,
+					"code":    "DUPLICATE_ACCOUNT",
+					"error":   "An account already exists with this email. Creating a second account is not allowed — please sign in instead.",
+				})
+				return
+			}
+			if !strings.Contains(email, "@") || len(email) > 180 {
+				writeJSON(w, 400, map[string]any{"success": false, "error": "A valid email address is required."})
+				return
+			}
+			if phone == "" || len(phone) < 10 {
+				writeJSON(w, 400, map[string]any{"success": false, "error": "A valid WhatsApp/phone number is required."})
+				return
+			}
+			if body.Username != "" {
+				uCheck := accStore.CheckUsername(body.Username, "")
+				if !uCheck.Valid || !uCheck.Available {
+					writeJSON(w, 400, map[string]any{"success": false, "error": uCheck.Reason, "suggestions": uCheck.Suggestions})
+					return
+				}
+			}
+		} else if existingAcc == nil && existingSupabase == nil && (body.Username != "" || body.Phone != "") {
 			if !strings.Contains(email, "@") || len(email) > 180 {
 				writeJSON(w, 400, map[string]any{"success": false, "error": "A valid email address is required."})
 				return
@@ -702,7 +735,7 @@ func main() {
 				return
 			}
 			if accStore.IsPhoneTaken(phone, "") {
-				writeJSON(w, 409, map[string]any{"success": false, "error": "This phone number is already registered. Please sign in instead."})
+				writeJSON(w, 409, map[string]any{"success": false, "code": "DUPLICATE_ACCOUNT", "error": "This phone number is already registered. Second accounts are not allowed."})
 				return
 			}
 			if body.Username != "" {
@@ -737,16 +770,16 @@ func main() {
 			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not generate verification code."})
 			return
 		}
-		otpStore[email] = &otpRecord{Code: code, ExpiresAt: now.Add(10 * time.Minute), SentAt: now, Attempts: 0}
+		phoneCode, _ := cryptoRandOTP()
 		otpMu.Unlock()
 
-		// Send OTP via Email
+		// 1. Send Email OTP via Resend
 		if cfg.ResendAPIKey != "" {
 			payload, _ := json.Marshal(map[string]any{
 				"from":    cfg.ResendFrom,
 				"to":      []string{email},
 				"subject": fmt.Sprintf("%s is your Whape verification code", code),
-				"html":    fmt.Sprintf("<p>Your Whape verification code is <strong>%s</strong>. Valid for 10 minutes.</p>", code),
+				"html":    fmt.Sprintf("<p>Your Whape email verification code is <strong>%s</strong>. Valid for 10 minutes.</p>", code),
 			})
 			req, _ := http.NewRequest("POST", "https://api.resend.com/emails", bytes.NewReader(payload))
 			req.Header.Set("Authorization", "Bearer "+cfg.ResendAPIKey)
@@ -759,20 +792,48 @@ func main() {
 			resp.Body.Close()
 		}
 
-		// Also deliver OTP via WhatsApp if phone is available and shared gateway is ready
+		// 2. Send WhatsApp OTP from Whape gateway to verify the user's phone number
+		phoneOtpSent := false
+		requirePhoneOtp := false
 		if phone != "" {
-			go func(targetPhone, otpCode string) {
-				if adm := waMgr.PickBestAdmin(); adm != nil {
-					_, _, _ = adm.Send(targetPhone, fmt.Sprintf("*%s* is your Whape verification code. Valid for 10 minutes.", otpCode), false, 0, 0)
+			if adm := waMgr.PickBestAdmin(); adm != nil {
+				waMsg := fmt.Sprintf("*%s* is your Whape WhatsApp verification code. Valid for 10 minutes.", phoneCode)
+				if _, _, waErr := adm.Send(phone, waMsg, false, 0, 0); waErr == nil {
+					phoneOtpSent = true
+					// Require verifying BOTH email & phone on new signups or unverified phone numbers
+					if body.IsNewUser || existingAcc == nil || !existingAcc.PhoneVerified {
+						requirePhoneOtp = true
+					}
+				} else {
+					log.Printf("[AUTH] WhatsApp OTP dispatch failed for %s: %v", phone, waErr)
 				}
-			}(phone, code)
+			}
 		}
 
+		otpMu.Lock()
+		otpStore[email] = &otpRecord{
+			Code:            code,
+			PhoneCode:       phoneCode,
+			Phone:           phone,
+			RequirePhoneOTP: requirePhoneOtp,
+			ExpiresAt:       now.Add(10 * time.Minute),
+			SentAt:          now,
+			Attempts:        0,
+		}
+		otpMu.Unlock()
+
+		msg := "Verification code sent to " + workspace.MaskEmail(email)
+		if phoneOtpSent {
+			msg = "Verification codes sent to " + workspace.MaskEmail(email) + " and WhatsApp (" + phone + ")"
+		}
 		writeJSON(w, 200, map[string]any{
 			"success":         true,
 			"email":           email,
 			"maskedEmail":     workspace.MaskEmail(email),
-			"message":         "Verification code sent to " + workspace.MaskEmail(email),
+			"phone":           phone,
+			"phoneOtpSent":    phoneOtpSent,
+			"requirePhoneOtp": requirePhoneOtp,
+			"message":         msg,
 			"cooldownSeconds": 60,
 		})
 	})
@@ -791,6 +852,7 @@ func main() {
 			Address     workspace.BillingAddress `json:"address"`
 			SkipAddress bool                     `json:"skipAddress"`
 			OTP         string                   `json:"otp"`
+			PhoneOTP    string                   `json:"phoneOtp"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		email := strings.ToLower(strings.TrimSpace(body.Email))
@@ -802,6 +864,7 @@ func main() {
 			}
 		}
 		otp := strings.TrimSpace(body.OTP)
+		phoneOtp := strings.TrimSpace(body.PhoneOTP)
 
 		otpMu.Lock()
 		rec := otpStore[email]
@@ -817,15 +880,30 @@ func main() {
 			writeJSON(w, 429, map[string]any{"success": false, "error": "Code locked after too many failed tries. Request a new code."})
 			return
 		}
-		if !safeEq(rec.Code, otp) {
+
+		emailOk := safeEq(rec.Code, otp)
+		phoneOk := rec.PhoneCode != "" && safeEq(rec.PhoneCode, phoneOtp)
+		// For existing users where dual OTP isn't mandatory, allow entering either Email OTP or WhatsApp OTP in main box
+		if !rec.RequirePhoneOTP && !emailOk && rec.PhoneCode != "" && safeEq(rec.PhoneCode, otp) {
+			emailOk = true
+			phoneOk = true
+		}
+
+		if !emailOk || (rec.RequirePhoneOTP && !phoneOk) {
 			rec.Attempts++
 			if rec.Attempts >= 5 {
 				delete(otpStore, email)
 			}
 			otpMu.Unlock()
-			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid or expired verification code."})
+			errMsg := "Invalid or expired verification code."
+			if emailOk && rec.RequirePhoneOTP && !phoneOk {
+				errMsg = "Invalid WhatsApp verification code. Please check the code sent by Whape."
+			}
+			writeJSON(w, 400, map[string]any{"success": false, "error": errMsg})
 			return
 		}
+		verifiedPhone := rec.Phone
+		phoneWasVerified := phoneOk
 		// Single-use: consume OTP immediately on success
 		delete(otpStore, email)
 		otpMu.Unlock()
@@ -841,17 +919,24 @@ func main() {
 			return
 		}
 
-		// Persist / merge account metadata (username, phone, optional billing address)
+		finalPhone := body.Phone
+		if finalPhone == "" {
+			finalPhone = verifiedPhone
+		}
+
+		// Persist / merge account metadata (username, phone, verified flags, optional billing address)
 		savedAcc, accErr := accStore.UpsertAccount(workspace.AccountRecord{
 			UserID:         prof.ID,
 			Email:          prof.Email,
-			Phone:          body.Phone,
+			Phone:          finalPhone,
+			PhoneVerified:  phoneWasVerified,
+			EmailVerified:  true,
 			Username:       body.Username,
 			Address:        body.Address,
 			AddressSkipped: body.SkipAddress && !body.Address.IsComplete(),
 		})
 		if accErr != nil {
-			writeJSON(w, 400, map[string]any{"success": false, "error": accErr.Error()})
+			writeJSON(w, 409, map[string]any{"success": false, "code": "DUPLICATE_ACCOUNT", "error": accErr.Error()})
 			return
 		}
 
@@ -866,6 +951,8 @@ func main() {
 				"plan":           prof.Plan,
 				"daily_limit":    prof.DailyLimit,
 				"phone":          savedAcc.Phone,
+				"phoneVerified":  savedAcc.PhoneVerified,
+				"emailVerified":  savedAcc.EmailVerified,
 				"username":       savedAcc.Username,
 				"address":        savedAcc.Address,
 				"hasAddress":     savedAcc.Address.IsComplete(),

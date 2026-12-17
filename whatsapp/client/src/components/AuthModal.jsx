@@ -33,6 +33,8 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
   const [addressSkipped, setAddressSkipped] = useState(false);
 
   const [otp, setOtp] = useState('');
+  const [phoneOtp, setPhoneOtp] = useState('');
+  const [requirePhoneOtp, setRequirePhoneOtp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState(null);
@@ -95,6 +97,8 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to send verification code.');
       if (data.email) setResolvedEmail(data.email);
+      setRequirePhoneOtp(Boolean(data.requirePhoneOtp));
+      setPhoneOtp('');
       setAddressSkipped(skipped);
       setStep('otp');
       setMessage(data.message || `Verification code sent to ${data.maskedEmail || targetEmail}`);
@@ -152,8 +156,20 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
       return;
     }
     setLoading(true);
-    const check = await checkUsernameOnServer(username);
+    const [emailLookup, phoneLookup, check] = await Promise.all([
+      lookupAccountOnServer(email.trim().toLowerCase()),
+      lookupAccountOnServer(normalizePhoneDisplay(phone)),
+      checkUsernameOnServer(username)
+    ]);
     setLoading(false);
+    if (emailLookup.supported && emailLookup.exists) {
+      setError('An account already exists with this email. Second accounts are not allowed — sign in instead.');
+      return;
+    }
+    if (phoneLookup.supported && phoneLookup.exists) {
+      setError('This phone number is already linked to another account. Second accounts are not allowed.');
+      return;
+    }
     setUserCheck({ checking: false, valid: check.valid, available: check.available, reason: check.reason || '', suggestions: check.suggestions || [] });
     if (!check.valid || !check.available) {
       setError(check.reason || 'Choose an available username.');
@@ -183,7 +199,11 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (!otp || otp.trim().length < 6) {
-      setError('Please enter the 6-digit verification code.');
+      setError('Please enter the 6-digit email verification code.');
+      return;
+    }
+    if (requirePhoneOtp && phoneOtp.trim().length < 6) {
+      setError('Please enter the 6-digit WhatsApp code sent by Whape.');
       return;
     }
     setLoading(true);
@@ -200,7 +220,8 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
           username: username.trim().toLowerCase(),
           address: addressSkipped ? {} : address,
           skipAddress: addressSkipped,
-          otp: otp.trim()
+          otp: otp.trim(),
+          phoneOtp: phoneOtp.trim()
         })
       });
       const data = await res.json();
@@ -432,14 +453,26 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess, initialTab =
               maxLength={6}
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              placeholder="••••••"
-              className="w-full py-3 bg-white border border-[#D9D6CE] rounded-xl text-[#171614] text-2xl font-mono text-center tracking-[10px] outline-none focus:border-[#171614]"
+              placeholder="Email code"
+              className="w-full py-3 bg-white border border-[#D9D6CE] rounded-xl text-[#171614] text-xl font-mono text-center tracking-[8px] outline-none focus:border-[#171614]"
               autoFocus
             />
 
+            {requirePhoneOtp && (
+              <input
+                type="text"
+                required
+                maxLength={6}
+                value={phoneOtp}
+                onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, ''))}
+                placeholder="WhatsApp code"
+                className="w-full py-3 bg-[#EDF9F2]/40 border border-[#CBEFD9] rounded-xl text-[#171614] text-xl font-mono text-center tracking-[8px] outline-none focus:border-[#128C4A]"
+              />
+            )}
+
             <button
               type="submit"
-              disabled={loading || otp.length < 6}
+              disabled={loading || otp.length < 6 || (requirePhoneOtp && phoneOtp.length < 6)}
               className="w-full py-3 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}

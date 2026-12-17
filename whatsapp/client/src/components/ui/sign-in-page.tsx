@@ -82,8 +82,12 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
   })
   const [addressSkipped, setAddressSkipped] = useState(false)
 
-  // OTP state
+  // OTP state (supports both Email OTP + Whape WhatsApp Phone OTP)
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', ''])
+  const [phoneOtp, setPhoneOtp] = useState('')
+  const [requirePhoneOtp, setRequirePhoneOtp] = useState(false)
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false)
+  const [duplicateDetected, setDuplicateDetected] = useState(false)
   const [loading, setLoading] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -162,6 +166,9 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
       })
       const data = await res.json()
       if (!res.ok || !data.success) {
+        if (data.code === 'DUPLICATE_ACCOUNT' || res.status === 409) {
+          setDuplicateDetected(true)
+        }
         if (res.status === 429 && data.retryAfter) {
           setResendCooldown(Number(data.retryAfter) || 60)
           setStep('otp')
@@ -170,8 +177,12 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
         setError(data.error || 'Could not send verification code.')
         return false
       }
+      setDuplicateDetected(false)
       if (data.email) setResolvedEmail(data.email)
       if (typeof opts.skippedAddr === 'boolean') setAddressSkipped(opts.skippedAddr)
+      setRequirePhoneOtp(Boolean(data.requirePhoneOtp))
+      setPhoneOtpSent(Boolean(data.phoneOtpSent))
+      setPhoneOtp('')
       setOtpDigits(['', '', '', '', '', ''])
       setResendCooldown(Number(data.cooldownSeconds) || 60)
       setSuccessMsg(data.message || `Verification code sent to ${data.maskedEmail || opts.targetEmail || email}`)
@@ -232,23 +243,40 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
     setStep('profile')
   }
 
-  // STEP 2: Validate New User Email + Phone + Instagram Username
+  // STEP 2: Validate New User Email + Phone + Duplicate Prevention + Instagram Username
   const handleProfileNext = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setDuplicateDetected(false)
 
     if (detectIdentifierType(email) !== 'email') {
       setError('Please enter a valid email address.')
       return
     }
     if (detectIdentifierType(phone) !== 'phone') {
-      setError('Please enter a valid phone number (with country code or 10 digits).')
+      setError('Please enter a valid WhatsApp phone number (with country code or 10 digits).')
       return
     }
 
     setLoading(true)
-    const check = await checkUsernameOnServer(username)
+    const [emailLookup, phoneLookup, check] = await Promise.all([
+      lookupAccountOnServer(email.trim().toLowerCase()),
+      lookupAccountOnServer(normalizePhoneDisplay(phone)),
+      checkUsernameOnServer(username)
+    ])
     setLoading(false)
+
+    if (emailLookup.supported && emailLookup.exists) {
+      setDuplicateDetected(true)
+      setError('An account already exists for this email. Creating a second account is not allowed — sign in instead.')
+      return
+    }
+    if (phoneLookup.supported && phoneLookup.exists) {
+      setDuplicateDetected(true)
+      setError('This phone number is already linked to an existing account. Second accounts are not allowed — sign in instead.')
+      return
+    }
+
     setUserCheck({
       checking: false,
       valid: check.valid,
@@ -295,7 +323,7 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
       }
       setOtpDigits(nextDigits)
       inputRefs.current[Math.min(slice.length, 5)]?.focus()
-      if (nextDigits.every((d) => d !== '')) submitOtp(nextDigits.join(''))
+      if (nextDigits.every((d) => d !== '') && !requirePhoneOtp) submitOtp(nextDigits.join(''))
       return
     }
     const digit = clean.slice(-1)
@@ -303,7 +331,7 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
     nextDigits[index] = digit
     setOtpDigits(nextDigits)
     if (digit && index < 5) inputRefs.current[index + 1]?.focus()
-    if (digit && index === 5 && nextDigits.every((d) => d !== '')) submitOtp(nextDigits.join(''))
+    if (digit && index === 5 && nextDigits.every((d) => d !== '') && !requirePhoneOtp) submitOtp(nextDigits.join(''))
   }
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -334,7 +362,7 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
     for (let i = 0; i < 6; i++) nextDigits[i] = pasted[i] || ''
     setOtpDigits(nextDigits)
     inputRefs.current[Math.min(pasted.length, 5)]?.focus()
-    if (pasted.length === 6) submitOtp(pasted)
+    if (pasted.length === 6 && !requirePhoneOtp) submitOtp(pasted)
   }
 
   // STEP 4: Verify OTP & Enter Workspace
@@ -342,7 +370,12 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
     if (submittingRef.current) return
     const fullOtp = (codeToVerify || otpDigits.join('')).replace(/\D/g, '').trim()
     if (fullOtp.length < 6) {
-      setError('Please enter all 6 digits.')
+      setError('Please enter all 6 email verification digits.')
+      return
+    }
+    const cleanPhoneOtp = phoneOtp.replace(/\D/g, '').trim()
+    if (requirePhoneOtp && cleanPhoneOtp.length < 6) {
+      setError('Please enter the 6-digit WhatsApp verification code sent by Whape.')
       return
     }
 
@@ -363,7 +396,8 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
           username: username.trim().toLowerCase(),
           address: addressSkipped ? {} : address,
           skipAddress: addressSkipped,
-          otp: fullOtp
+          otp: fullOtp,
+          phoneOtp: cleanPhoneOtp
         })
       })
 
@@ -475,9 +509,26 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
           </div>
 
           {error && (
-            <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
+            <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {duplicateDetected && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNewUser(false)
+                    setDuplicateDetected(false)
+                    setError(null)
+                    setIdentifier(email || phone)
+                    setStep('identifier')
+                  }}
+                  className="text-xs font-semibold text-[#171614] underline underline-offset-2 pl-6 cursor-pointer"
+                >
+                  Sign in to existing account →
+                </button>
+              )}
             </div>
           )}
 
@@ -829,9 +880,35 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
                 </div>
               </div>
 
+              {requirePhoneOtp && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-mono uppercase tracking-wider text-[#128C4A]">
+                      WhatsApp Code (sent by Whape)
+                    </label>
+                    <span className="text-[11px] font-mono text-[#7D7A72]">{phone}</span>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={phoneOtp}
+                    onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6-digit WhatsApp code"
+                    className="w-full h-12 px-4 text-center font-mono text-xl font-semibold tracking-[8px] text-[#171614] bg-[#EDF9F2]/40 border border-[#CBEFD9] rounded-xl focus:border-[#128C4A] outline-none"
+                  />
+                </div>
+              )}
+
+              {!requirePhoneOtp && phoneOtpSent && (
+                <p className="text-[11.5px] text-[#128C4A] text-center">
+                  Also sent to your WhatsApp ({phone}) by Whape — you can enter either code above.
+                </p>
+              )}
+
               <button
                 type="submit"
-                disabled={loading || otpDigits.some((d) => d === '')}
+                disabled={loading || otpDigits.some((d) => d === '') || (requirePhoneOtp && phoneOtp.length < 6)}
                 className="w-full bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-50 text-white py-3.5 px-4 rounded-xl font-medium text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading ? (
