@@ -25,7 +25,8 @@ import {
   GitBranch,
   GripVertical,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Bot
 } from 'lucide-react';
 import {
   upsertWorkspaceAutomation,
@@ -36,6 +37,16 @@ const makeStepId = () => `st_${Math.random().toString(36).slice(2, 8)}`;
 
 // Draggable & clickable block library — covers Booking, Questions, Payments, Catalog, Delays, Conditions, CRM Tags, Team Alerts, Replies
 const BLOCK_LIBRARY = [
+  {
+    type: 'ai_reply',
+    label: 'AI Reply',
+    shortDesc: 'Smart low-cost AI answer',
+    icon: Bot,
+    accent: 'text-[#128C4A] bg-[#EDF9F2] border-[#CBEFD9]',
+    defaultConfig: {
+      prompt: 'Answer the customer politely using our catalog prices and FAQs in 1-2 short lines.'
+    }
+  },
   {
     type: 'booking',
     label: 'Booking / Slot',
@@ -144,6 +155,24 @@ const BLOCK_LIBRARY = [
 const BLOCK_MAP = Object.fromEntries(BLOCK_LIBRARY.map((b) => [b.type, b]));
 
 const STARTER_FLOWS = [
+  {
+    id: 'tpl_ai_assistant',
+    name: 'AI Assistant',
+    summary: 'Smart AI reply using your FAQs & catalog',
+    triggerType: 'keyword',
+    keywords: ['info', 'details', 'help', 'price', 'available'],
+    matchMode: 'contains',
+    steps: [
+      {
+        id: makeStepId(),
+        type: 'ai_reply',
+        title: 'AI Reply',
+        config: {
+          prompt: 'Answer the customer question concisely using our product catalog and FAQs.'
+        }
+      }
+    ]
+  },
   {
     id: 'tpl_booking',
     name: 'Appointment Booking',
@@ -318,6 +347,8 @@ function compileReplyFromSteps(steps, products) {
 function summarizeStep(step, products) {
   const c = step.config || {};
   switch (step.type) {
+    case 'ai_reply':
+      return c.prompt || 'Reply using low-cost AI + FAQs + Catalog';
     case 'booking':
       return `${c.serviceName || 'Booking'} · ${(c.slots || 'Custom slots').split(',').slice(0, 2).join(', ')}`;
     case 'question':
@@ -1107,6 +1138,27 @@ export default function AutomationsView({
                       className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-xs outline-none"
                     />
                   </div>
+
+                  {/* AI REPLY BLOCK */}
+                  {selectedStep.type === 'ai_reply' && (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">
+                          AI instructions for this workflow
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={selectedStep.config.prompt || ''}
+                          onChange={(e) => updateStepConfig(selectedStep.id, { prompt: e.target.value })}
+                          placeholder="e.g. Help the customer choose a size and share the matching product price..."
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-xs outline-none resize-none"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#7D7A72] leading-relaxed">
+                        Uses your configured low-cost AI provider (Groq / Gemini Flash-Lite / BYOK), FAQs, catalog, and human handover automatically.
+                      </p>
+                    </div>
+                  )}
 
                   {/* BOOKING BLOCK */}
                   {selectedStep.type === 'booking' && (

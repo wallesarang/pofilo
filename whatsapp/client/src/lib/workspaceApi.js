@@ -438,3 +438,33 @@ export async function deleteWorkspaceCommunity(userId, currentWs, id) {
   saveLocalWorkspace(userId, nextWs);
   return nextWs;
 }
+
+export async function fetchWorkspaceAI() {
+  const res = await tryApiJson('/api/workspace/ai');
+  if (res.ok && res.data?.success && res.data?.ai) {
+    return { success: true, ai: res.data.ai };
+  }
+  return { success: false, error: res.data?.error || 'Could not load AI settings.' };
+}
+
+export async function saveWorkspaceAI(payload) {
+  const res = await tryApiJson('/api/workspace/ai', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+  if (res.ok && res.data?.success && res.data?.ai) {
+    return { success: true, ai: res.data.ai };
+  }
+  return { success: false, error: res.data?.error || 'Could not save AI settings.' };
+}
+
+export async function testWorkspaceAI(message, extraPrompt = '') {
+  const res = await tryApiJson('/api/workspace/ai/test', {
+    method: 'POST',
+    body: JSON.stringify({ message, extraPrompt })
+  });
+  if (res.ok && res.data?.success && res.data?.result) {
+    return { success: true, result: res.data.result };
+  }
+  return { success: false, error: res.data?.error || 'AI test failed.' };
+}

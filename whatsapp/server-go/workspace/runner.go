@@ -23,11 +23,58 @@ type FlowSession struct {
 
 // ExecutionAction describes outbound side effects produced by running workflow steps.
 type ExecutionAction struct {
-	Type       string // "reply" | "notify_team"
+	Type       string // "reply" | "notify_team" | "ai_reply"
 	Target     string // phone or chatJID (empty = reply to current customer)
 	Text       string
+	AIPrompt   string // custom prompt for "ai_reply" step
 	DelaySec   int
 	SourceName string
+}
+
+func (m *Manager) GetContactHistoryAndHandover(rawUID, chatKey, phone string) ([]ChatMessage, bool) {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return nil, false
+	}
+	norm := NormalizePhone(phone)
+	l := m.userLock(uid)
+	l.RLock()
+	crm := readJSONFile(filepath.Join(dir, "crm.json"), CRMData{})
+	l.RUnlock()
+	for _, ct := range crm.Contacts {
+		if (chatKey != "" && ct.ChatJID == chatKey) || (norm != "" && ct.Phone == norm) {
+			return ct.Messages, ct.HandoverActive
+		}
+	}
+	return nil, false
+}
+
+func (m *Manager) SetContactHandover(rawUID, chatKey, phone string, active bool) []TeamMember {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return nil
+	}
+	norm := NormalizePhone(phone)
+	l := m.userLock(uid)
+	l.Lock()
+	defer l.Unlock()
+
+	crmPath := filepath.Join(dir, "crm.json")
+	crm := readJSONFile(crmPath, CRMData{})
+	for i := range crm.Contacts {
+		if (chatKey != "" && crm.Contacts[i].ChatJID == chatKey) || (norm != "" && crm.Contacts[i].Phone == norm) {
+			crm.Contacts[i].HandoverActive = active
+			if active {
+				crm.Contacts[i].Tag = "Support"
+			}
+			_ = writeJSONAtomic(crmPath, crm)
+			break
+		}
+	}
+	if !active {
+		return nil
+	}
+	return readJSONFile(filepath.Join(dir, "team.json"), []TeamMember{})
 }
 
 func (m *Manager) loadSessionsLocked(dir string) map[string]FlowSession {
@@ -309,6 +356,16 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 				actions = append(actions, ExecutionAction{
 					Type:       "reply",
 					Text:       strings.Join(lines, "\n"),
+					DelaySec:   pendingDelay,
+					SourceName: auto.Name,
+				})
+				pendingDelay = 0
+
+			case "ai_reply":
+				stepPrompt := cfgStr(cfg, "prompt")
+				actions = append(actions, ExecutionAction{
+					Type:       "ai_reply",
+					AIPrompt:   stepPrompt,
 					DelaySec:   pendingDelay,
 					SourceName: auto.Name,
 				})

@@ -27,6 +27,12 @@ type Config struct {
 	MerchantName      string
 	BasicPriceINR     float64
 	ProPriceINR       float64
+	AIDefaultProvider string
+	GroqAPIKey        string
+	GeminiAPIKey      string
+	OpenAIAPIKey      string
+	DeepSeekAPIKey    string
+	OpenRouterAPIKey  string
 }
 
 func Load() *Config {
@@ -74,6 +80,12 @@ func Load() *Config {
 		MerchantName:      getEnv("MERCHANT_NAME", "Whape"),
 		BasicPriceINR:     basicPrice,
 		ProPriceINR:       proPrice,
+		AIDefaultProvider: strings.ToLower(getEnv("AI_DEFAULT_PROVIDER", "groq")),
+		GroqAPIKey:        strings.TrimSpace(os.Getenv("GROQ_API_KEY")),
+		GeminiAPIKey:      strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		OpenAIAPIKey:      strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
+		DeepSeekAPIKey:    strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")),
+		OpenRouterAPIKey:  strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")),
 	}
 }
 

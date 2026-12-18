@@ -396,6 +396,14 @@ func main() {
 	waMgr := wa.NewManager(cwd)
 	wsMgr := workspace.NewManager(cwd)
 	accStore := workspace.NewAccountStore(wsMgr.RootDir)
+	serverAIKeys := workspace.ServerAIKeys{
+		DefaultProvider: cfg.AIDefaultProvider,
+		GroqKey:         cfg.GroqAPIKey,
+		GeminiKey:       cfg.GeminiAPIKey,
+		OpenAIKey:       cfg.OpenAIAPIKey,
+		DeepSeekKey:     cfg.DeepSeekAPIKey,
+		OpenRouterKey:   cfg.OpenRouterAPIKey,
+	}
 
 	waMgr.OnIncomingMessage = func(userID, chatJID, phone, pushName, text string) {
 		_, isNew, err := wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", text)
@@ -412,6 +420,22 @@ func main() {
 			return
 		}
 		actions, matchedName := wsMgr.RunIncomingWorkflow(userID, replyTarget, phone, pushName, text, isNew)
+
+		// If no rule matched, check if user enabled Fallback AI (skipping contacts in Human Handover)
+		if len(actions) == 0 {
+			aiCfg, aiErr := wsMgr.GetAIConfig(userID)
+			if aiErr == nil && aiCfg.Enabled {
+				_, handoverActive := wsMgr.GetContactHistoryAndHandover(userID, replyTarget, phone)
+				if !handoverActive {
+					actions = []workspace.ExecutionAction{{
+						Type:       "ai_reply",
+						AIPrompt:   "",
+						SourceName: "AI Assistant",
+					}}
+					matchedName = "AI Assistant"
+				}
+			}
+		}
 		if len(actions) == 0 {
 			return
 		}
@@ -425,20 +449,51 @@ func main() {
 				time.Sleep(time.Duration(act.DelaySec) * time.Second)
 			}
 			dest := replyTarget
+			outText := act.Text
+			isCustomerReply := act.Type == "reply" || act.Type == "ai_reply"
+
 			if act.Type == "notify_team" && act.Target != "" {
 				dest = act.Target
+			} else if act.Type == "ai_reply" {
+				history, handoverActive := wsMgr.GetContactHistoryAndHandover(userID, replyTarget, phone)
+				if handoverActive {
+					continue
+				}
+				// Exclude the just-appended current incoming message from history to avoid duplication
+				if len(history) > 0 && history[len(history)-1].Direction == "in" {
+					history = history[:len(history)-1]
+				}
+				aiRes, aiErr := wsMgr.GenerateAIReply(userID, text, history, act.AIPrompt, serverAIKeys, true)
+				if aiErr != nil {
+					log.Printf("[WS %s] AI reply failed for %s: %v", userID, replyTarget, aiErr)
+					continue
+				}
+				outText = aiRes.Reply
+				if aiRes.Handover {
+					teamMembers := wsMgr.SetContactHandover(userID, replyTarget, phone, true)
+					for _, tm := range teamMembers {
+						if tm.Active && tm.Phone != "" {
+							alert := fmt.Sprintf("*Human Handover Requested*\nCustomer: %s (%s)\nMessage: %s", pushName, phone, text)
+							_, _, _, _ = waMgr.SendMessage(userID, tm.Phone, alert, false, true)
+						}
+					}
+				}
 			}
-			msgID, disp, _, sendErr := waMgr.SendMessage(userID, dest, act.Text, false, true)
+
+			if strings.TrimSpace(outText) == "" {
+				continue
+			}
+			msgID, disp, _, sendErr := waMgr.SendMessage(userID, dest, outText, false, true)
 			if sendErr != nil {
 				log.Printf("[WS %s] Action '%s' (%s) failed for %s: %v", userID, matchedName, act.Type, dest, sendErr)
 				continue
 			}
 			sentAny = true
 			_, _ = database.CheckAndIncrementQuota(userID, true)
-			if act.Type == "reply" {
-				_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", act.Text)
+			if isCustomerReply {
+				_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", outText)
 			}
-			database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+act.Text, "delivered", msgID, "")
+			database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+outText, "delivered", msgID, "")
 			log.Printf("[WS %s] Executed '%s' (%s) -> %s (msgId=%s)", userID, matchedName, act.Type, dest, msgID)
 		}
 		if sentAny {
@@ -1614,6 +1669,52 @@ func main() {
 	mux.HandleFunc("DELETE /api/workspace/community/{id}", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
 		_ = wsMgr.DeleteCommunity(fmt.Sprint(c["id"]), r.PathValue("id"))
 		writeJSON(w, 200, map[string]any{"success": true})
+	}))
+
+	// AI Replies Settings & Live Sandbox Test (Groq, Gemini Flash-Lite, OpenAI, DeepSeek, OpenRouter + BYOK)
+	mux.HandleFunc("GET /api/workspace/ai", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		safe, err := wsMgr.GetSafeAIConfig(fmt.Sprint(c["id"]), serverAIKeys)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not load AI settings."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "ai": safe})
+	}))
+
+	mux.HandleFunc("PUT /api/workspace/ai", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		var body workspace.AIConfigUpdate
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid request body."})
+			return
+		}
+		safe, err := wsMgr.SaveAIConfig(fmt.Sprint(c["id"]), body, serverAIKeys)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not save AI settings."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "ai": safe})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/ai/test", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		if !allowRate("ai_test:"+uid, 20, 5*time.Minute) {
+			writeJSON(w, 429, map[string]any{"success": false, "error": "Too many test messages. Please wait a minute."})
+			return
+		}
+		var body struct {
+			Message     string `json:"message"`
+			ExtraPrompt string `json:"extraPrompt"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Message) == "" {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Enter a sample customer message to test."})
+			return
+		}
+		res, err := wsMgr.GenerateAIReply(uid, body.Message, nil, body.ExtraPrompt, serverAIKeys, false)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "result": res})
 	}))
 
 	// ---------------- ADMIN ROUTES (/api/admin) ----------------

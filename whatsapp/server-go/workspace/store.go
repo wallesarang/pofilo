@@ -137,18 +137,19 @@ type ChatMessage struct {
 }
 
 type CRMContact struct {
-	ID           string        `json:"id"`
-	Name         string        `json:"name"`
-	Phone        string        `json:"phone"`
-	ChatJID      string        `json:"chatJid,omitempty"`
-	Tag          string        `json:"tag"` // "Lead" | "VIP" | "Order" | "Support"
-	Notes        string        `json:"notes"`
-	OptedIn      bool          `json:"optedIn"`
-	Unsubscribed bool          `json:"unsubscribed"`
-	AssignedTo   string        `json:"assignedTo,omitempty"`
-	LastMessage  string        `json:"lastMessage"`
-	LastAt       string        `json:"lastAt"`
-	Messages     []ChatMessage `json:"messages"`
+	ID             string        `json:"id"`
+	Name           string        `json:"name"`
+	Phone          string        `json:"phone"`
+	ChatJID        string        `json:"chatJid,omitempty"`
+	Tag            string        `json:"tag"` // "Lead" | "VIP" | "Order" | "Support"
+	Notes          string        `json:"notes"`
+	OptedIn        bool          `json:"optedIn"`
+	Unsubscribed   bool          `json:"unsubscribed"`
+	HandoverActive bool          `json:"handoverActive,omitempty"`
+	AssignedTo     string        `json:"assignedTo,omitempty"`
+	LastMessage    string        `json:"lastMessage"`
+	LastAt         string        `json:"lastAt"`
+	Messages       []ChatMessage `json:"messages"`
 }
 
 type CRMData struct {
@@ -562,6 +563,7 @@ func (m *Manager) UpsertContact(rawUID string, c CRMContact) (CRMContact, error)
 			existing.Notes = c.Notes
 			existing.OptedIn = c.OptedIn
 			existing.Unsubscribed = c.Unsubscribed
+			existing.HandoverActive = c.HandoverActive
 			existing.AssignedTo = c.AssignedTo
 			if existing.LastAt == "" {
 				existing.LastAt = now

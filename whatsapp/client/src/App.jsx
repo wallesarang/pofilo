@@ -25,6 +25,7 @@ import BroadcastView from './components/workspace/BroadcastView';
 import TeamView from './components/workspace/TeamView';
 import CommunityView from './components/workspace/CommunityView';
 import DeveloperHubView from './components/workspace/DeveloperHubView';
+import AiSettingsView from './components/workspace/AiSettingsView';
 import {
   fetchWorkspaceOverview,
   loadLocalWorkspace,
@@ -62,7 +63,8 @@ import {
   Globe,
   Code2,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Bot
 } from 'lucide-react';
 
 export default function App() {
@@ -1077,6 +1079,13 @@ export default function App() {
                         badgeGreen: true
                       },
                       {
+                        id: 'ai',
+                        label: 'AI Replies',
+                        icon: Bot,
+                        badge: 'Low-cost',
+                        badgeGreen: true
+                      },
+                      {
                         id: 'crm',
                         label: 'CRM Chats',
                         icon: MessageSquare,
@@ -1275,6 +1284,13 @@ export default function App() {
                       workspace={workspaceData}
                       setWorkspace={setWorkspaceData}
                       onConvertToApi={handleOpenConvertToApi}
+                      showToast={showToast}
+                    />
+                  )}
+
+                  {wsSubTab === 'ai' && (
+                    <AiSettingsView
+                      onNavigate={(tab) => setWsSubTab(tab)}
                       showToast={showToast}
                     />
                   )}

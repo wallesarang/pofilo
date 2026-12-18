@@ -347,6 +347,16 @@ export default function CrmChatsView({
                       <span className="text-[15px] font-semibold text-[#171614]">
                         {activeContact.name}
                       </span>
+                      {activeContact.handoverActive && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateContactField({ handoverActive: false })}
+                          className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                          title="Click to resume AI replies for this customer"
+                        >
+                          AI Paused · Resume AI
+                        </button>
+                      )}
                       {activeContact.unsubscribed ? (
                         <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[#FEF3F2] text-[#B42318]">
                           Unsubscribed (STOP)
