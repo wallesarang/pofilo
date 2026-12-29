@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -19,12 +20,10 @@ import (
 	"time"
 )
 
-// ---------------- PER-USER MERCHANT RAZORPAY CREDENTIALS & AUTO-PAY LINKS ----------------
-// Allows every Whape business to connect their OWN Razorpay Key ID + Secret directly inside
-// an Automation node. When a customer hits the node, Whape creates a real Razorpay Payment Link
-// using the business's name & context, sends it on WhatsApp, and automatically captures payment
-// via Webhook (and verified return callback) to send instant Order ID confirmation — zero
-// screenshots required!
+// ---------------- PER-USER MERCHANT RAZORPAY CREDENTIALS & BRANDED HOSTED CHECKOUT ----------------
+// Uses Razorpay Orders API + our own branded hosted page (https://whape.5araang.in/rzp/pay/{orderId})
+// with Razorpay Checkout.js so payments capture INSTANTLY via cryptographic HMAC signature verification
+// (zero screenshot needed, instant WhatsApp Order ID confirmation + Google Sheet sync!).
 
 type RazorpayMerchantConfig struct {
 	Connected       bool    `json:"connected"`
@@ -81,10 +80,12 @@ func (c RazorpayMerchantConfig) Safe(uid, basePublicURL string) SafeRazorpayMerc
 type PaymentOrderRecord struct {
 	OrderID           string  `json:"orderId"`
 	UserID            string  `json:"userId"`
-	PaymentLinkID     string  `json:"paymentLinkId"`
-	ShortURL          string  `json:"shortUrl"`
+	RazorpayOrderID   string  `json:"razorpayOrderId,omitempty"`
+	PaymentLinkID     string  `json:"paymentLinkId,omitempty"`
+	ShortURL          string  `json:"shortUrl"` // https://whape.5araang.in/rzp/pay/{orderId}
 	RazorpayPaymentID string  `json:"razorpayPaymentId,omitempty"`
 	AmountINR         float64 `json:"amountINR"`
+	AmountPaise       int64   `json:"amountPaise"`
 	Currency          string  `json:"currency"`
 	Description       string  `json:"description"`
 	BusinessName      string  `json:"businessName"`
@@ -109,7 +110,7 @@ type MerchantPaymentLinkReq struct {
 	PromptMessage  string
 	ConfirmMessage string
 	SheetTab       string
-	CallbackBase   string // e.g. "https://wapi.5araang.in"
+	CallbackBase   string // Frontend origin e.g. "https://whape.5araang.in"
 }
 
 var amountNumRegex = regexp.MustCompile(`[0-9]+(?:\.[0-9]{1,2})?`)
@@ -151,7 +152,7 @@ func (m *Manager) ListPaymentOrders(rawUID string) ([]PaymentOrderRecord, error)
 	return list, nil
 }
 
-// ConnectMerchantRazorpay live-verifies the merchant's Key ID & Key Secret against Razorpay API
+// ConnectMerchantRazorpay live-verifies the merchant's Key ID & Key Secret against Razorpay Orders API
 // and stores them securely (0600) in the user's isolated workspace folder.
 func (m *Manager) ConnectMerchantRazorpay(rawUID, keyID, keySecret, webhookSecret, businessLabel string) (RazorpayMerchantConfig, error) {
 	kid := strings.TrimSpace(keyID)
@@ -177,8 +178,8 @@ func (m *Manager) ConnectMerchantRazorpay(rawUID, keyID, keySecret, webhookSecre
 		return RazorpayMerchantConfig{}, fmt.Errorf("Razorpay Key Secret is required")
 	}
 
-	// Verify credentials live against Razorpay API
-	req, err := http.NewRequest("GET", "https://api.razorpay.com/v1/payment_links?count=1", nil)
+	// Verify credentials live against Razorpay Orders API
+	req, err := http.NewRequest("GET", "https://api.razorpay.com/v1/orders?count=1", nil)
 	if err != nil {
 		return RazorpayMerchantConfig{}, err
 	}
@@ -253,8 +254,8 @@ func (m *Manager) DisconnectMerchantRazorpay(rawUID string) (RazorpayMerchantCon
 	return fresh, writeJSONAtomic(filepath.Join(dir, "razorpay_creds.json"), fresh)
 }
 
-// CreateMerchantPaymentLink creates a live hosted Razorpay Payment Link using the merchant's own
-// Razorpay credentials and business context, storing the pending order for automatic capture.
+// CreateMerchantPaymentLink creates a Razorpay Order using the merchant's own Razorpay credentials
+// and returns our branded hosted payment URL: https://whape.5araang.in/rzp/pay/{orderId}
 func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLinkReq) (PaymentOrderRecord, error) {
 	cfg, err := m.GetMerchantRazorpay(rawUID)
 	if err != nil || !cfg.Connected || cfg.KeyID == "" || cfg.KeySecret == "" {
@@ -282,12 +283,12 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 		bizName = "Whape Merchant"
 	}
 
-	orderID := "WHP-" + strings.ToUpper(strings.TrimPrefix(newID("o"), "o_"))[:6]
+	// 8 random hex chars -> unguessable branded order ID
+	orderID := "WHP-" + strings.ToUpper(strings.TrimPrefix(newID("o"), "o_"))[:8]
 	desc := clipText(strings.TrimSpace(req.Description), 140)
 	if desc == "" {
 		desc = "Order Payment"
 	}
-	fullDesc := clipText(fmt.Sprintf("%s — %s (%s)", bizName, desc, orderID), 200)
 
 	custName := clipText(strings.TrimSpace(req.CustomerName), 80)
 	if custName == "" || custName == "." {
@@ -295,39 +296,30 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 	}
 	normPhone := NormalizePhone(req.Phone)
 
-	cbBase := strings.TrimRight(strings.TrimSpace(req.CallbackBase), "/")
-	if cbBase == "" {
-		cbBase = "https://wapi.5araang.in"
+	frontendBase := strings.TrimRight(strings.TrimSpace(req.CallbackBase), "/")
+	if frontendBase == "" {
+		frontendBase = "https://whape.5araang.in"
 	}
-	callbackURL := fmt.Sprintf("%s/api/pay/return/%s/%s", cbBase, url.PathEscape(uid), url.PathEscape(orderID))
+	brandedURL := fmt.Sprintf("%s/rzp/pay/%s", frontendBase, url.PathEscape(orderID))
 
+	// Create Razorpay Order (standard Checkout.js order -> instant capture!)
 	payload := map[string]any{
-		"amount":       amountPaise,
-		"currency":     "INR",
-		"reference_id": orderID,
-		"description":  fullDesc,
-		"customer": map[string]any{
-			"name":    custName,
-			"contact": normPhone,
-		},
-		"notify": map[string]any{
-			"sms":   false,
-			"email": false,
-		},
-		"reminder_enable": false,
+		"amount":   amountPaise,
+		"currency": "INR",
+		"receipt":  orderID,
 		"notes": map[string]any{
 			"whape_user_id":  uid,
 			"whape_order_id": orderID,
 			"whape_phone":    normPhone,
 			"whape_chat_jid": req.ChatJID,
 			"whape_workflow": clipText(req.WorkflowName, 80),
+			"business_name":  bizName,
+			"description":    desc,
 		},
-		"callback_url":    callbackURL,
-		"callback_method": "get",
 	}
 
 	bodyBytes, _ := json.Marshal(payload)
-	httpReq, err := http.NewRequest("POST", "https://api.razorpay.com/v1/payment_links", bytes.NewReader(bodyBytes))
+	httpReq, err := http.NewRequest("POST", "https://api.razorpay.com/v1/orders", bytes.NewReader(bodyBytes))
 	if err != nil {
 		return PaymentOrderRecord{}, err
 	}
@@ -336,7 +328,7 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 
 	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(httpReq)
 	if err != nil {
-		return PaymentOrderRecord{}, fmt.Errorf("Razorpay link creation failed: %v", err)
+		return PaymentOrderRecord{}, fmt.Errorf("Razorpay order creation failed: %v", err)
 	}
 	defer resp.Body.Close()
 	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 32*1024))
@@ -354,13 +346,12 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 		return PaymentOrderRecord{}, fmt.Errorf("Razorpay returned HTTP %d", resp.StatusCode)
 	}
 
-	var rzpLink struct {
-		ID       string `json:"id"`
-		ShortURL string `json:"short_url"`
-		Status   string `json:"status"`
+	var rzpOrder struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
 	}
-	if err := json.Unmarshal(respBytes, &rzpLink); err != nil || rzpLink.ShortURL == "" {
-		return PaymentOrderRecord{}, fmt.Errorf("invalid response from Razorpay payment links API")
+	if err := json.Unmarshal(respBytes, &rzpOrder); err != nil || rzpOrder.ID == "" {
+		return PaymentOrderRecord{}, fmt.Errorf("invalid response from Razorpay Orders API")
 	}
 
 	confirmMsg := strings.TrimSpace(req.ConfirmMessage)
@@ -369,22 +360,23 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 	}
 
 	rec := PaymentOrderRecord{
-		OrderID:        orderID,
-		UserID:         uid,
-		PaymentLinkID:  rzpLink.ID,
-		ShortURL:       rzpLink.ShortURL,
-		AmountINR:      amountINR,
-		Currency:       "INR",
-		Description:    desc,
-		BusinessName:   bizName,
-		CustomerName:   custName,
-		Phone:          normPhone,
-		ChatJID:        req.ChatJID,
-		WorkflowName:   clipText(req.WorkflowName, 100),
-		ConfirmMessage: clipText(confirmMsg, 1200),
-		SheetTab:       sanitizeSheetTabName(req.SheetTab),
-		Status:         "pending",
-		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
+		OrderID:         orderID,
+		UserID:          uid,
+		RazorpayOrderID: rzpOrder.ID,
+		ShortURL:        brandedURL,
+		AmountINR:       amountINR,
+		AmountPaise:     amountPaise,
+		Currency:        "INR",
+		Description:     desc,
+		BusinessName:    bizName,
+		CustomerName:    custName,
+		Phone:           normPhone,
+		ChatJID:         req.ChatJID,
+		WorkflowName:    clipText(req.WorkflowName, 100),
+		ConfirmMessage:  clipText(confirmMsg, 1200),
+		SheetTab:        sanitizeSheetTabName(req.SheetTab),
+		Status:          "pending",
+		CreatedAt:       time.Now().UTC().Format(time.RFC3339),
 	}
 
 	l := m.userLock(uid)
@@ -408,6 +400,19 @@ func (m *Manager) CreateMerchantPaymentLink(rawUID string, req MerchantPaymentLi
 	return rec, nil
 }
 
+// VerifyCheckoutOrderSignature verifies Razorpay Checkout.js payment signature:
+// HMAC-SHA256(razorpay_order_id + "|" + razorpay_payment_id, merchantKeySecret)
+func VerifyCheckoutOrderSignature(razorpayOrderID, razorpayPaymentID, sig, keySecret string) bool {
+	if strings.TrimSpace(razorpayOrderID) == "" || strings.TrimSpace(razorpayPaymentID) == "" ||
+		strings.TrimSpace(sig) == "" || strings.TrimSpace(keySecret) == "" {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(strings.TrimSpace(keySecret)))
+	_, _ = mac.Write([]byte(strings.TrimSpace(razorpayOrderID) + "|" + strings.TrimSpace(razorpayPaymentID)))
+	expected := hex.EncodeToString(mac.Sum(nil))
+	return subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(sig))), []byte(strings.ToLower(expected))) == 1
+}
+
 // VerifyRazorpayWebhookSig validates X-Razorpay-Signature using constant-time HMAC-SHA256.
 func VerifyRazorpayWebhookSig(rawBody []byte, sigHeader, secret string) bool {
 	if strings.TrimSpace(secret) == "" || strings.TrimSpace(sigHeader) == "" {
@@ -419,17 +424,16 @@ func VerifyRazorpayWebhookSig(rawBody []byte, sigHeader, secret string) bool {
 	return subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(sigHeader))), []byte(strings.ToLower(expected))) == 1
 }
 
-// VerifyPaymentLinkPaidWithRazorpay cross-checks a payment link directly with Razorpay API
-// using the merchant's credentials so spoofed webhooks/callbacks can never fake a payment.
-func (m *Manager) VerifyPaymentLinkPaidWithRazorpay(rawUID, paymentLinkID string) (bool, string, error) {
+// VerifyOrderPaidWithRazorpay cross-checks a Razorpay Order directly with Razorpay API.
+func (m *Manager) VerifyOrderPaidWithRazorpay(rawUID, razorpayOrderID string) (bool, string, error) {
 	cfg, err := m.GetMerchantRazorpay(rawUID)
 	if err != nil || !cfg.Connected || cfg.KeyID == "" || cfg.KeySecret == "" {
 		return false, "", fmt.Errorf("merchant razorpay not connected")
 	}
-	if strings.TrimSpace(paymentLinkID) == "" {
-		return false, "", fmt.Errorf("missing paymentLinkId")
+	if strings.TrimSpace(razorpayOrderID) == "" {
+		return false, "", fmt.Errorf("missing razorpayOrderId")
 	}
-	endpoint := "https://api.razorpay.com/v1/payment_links/" + url.PathEscape(strings.TrimSpace(paymentLinkID))
+	endpoint := "https://api.razorpay.com/v1/orders/" + url.PathEscape(strings.TrimSpace(razorpayOrderID)) + "/payments"
 	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
 		return false, "", err
@@ -444,46 +448,61 @@ func (m *Manager) VerifyPaymentLinkPaidWithRazorpay(rawUID, paymentLinkID string
 	if resp.StatusCode >= 400 {
 		return false, "", fmt.Errorf("Razorpay HTTP %d", resp.StatusCode)
 	}
-	var info struct {
-		Status   string `json:"status"`
-		Payments []struct {
-			PaymentID string `json:"payment_id"`
-			Status    string `json:"status"`
-		} `json:"payments"`
+	var out struct {
+		Items []struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"items"`
 	}
-	if err := json.Unmarshal(raw, &info); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return false, "", err
 	}
-	if strings.EqualFold(info.Status, "paid") {
-		payID := ""
-		for _, p := range info.Payments {
-			if p.PaymentID != "" {
-				payID = p.PaymentID
-				break
-			}
+	for _, it := range out.Items {
+		if strings.EqualFold(it.Status, "captured") || strings.EqualFold(it.Status, "authorized") {
+			return true, it.ID, nil
 		}
-		return true, payID, nil
 	}
 	return false, "", nil
 }
 
-// FindPaymentOrder looks up an order by orderID or paymentLinkID for a user.
-func (m *Manager) FindPaymentOrder(rawUID, orderID, paymentLinkID string) (PaymentOrderRecord, bool) {
+// FindPaymentOrder looks up an order by orderID, razorpayOrderID, or paymentLinkID for a user.
+func (m *Manager) FindPaymentOrder(rawUID, orderID, razorpayOrderID string) (PaymentOrderRecord, bool) {
 	list, err := m.ListPaymentOrders(rawUID)
 	if err != nil {
 		return PaymentOrderRecord{}, false
 	}
 	for _, o := range list {
 		if (orderID != "" && strings.EqualFold(o.OrderID, orderID)) ||
-			(paymentLinkID != "" && o.PaymentLinkID == paymentLinkID) {
+			(razorpayOrderID != "" && (o.RazorpayOrderID == razorpayOrderID || o.PaymentLinkID == razorpayOrderID)) {
 			return o, true
 		}
 	}
 	return PaymentOrderRecord{}, false
 }
 
+// FindPaymentOrderGlobal locates an order by OrderID across user workspaces for clean /rzp/pay/{orderId} URLs.
+func (m *Manager) FindPaymentOrderGlobal(orderID string) (string, PaymentOrderRecord, bool) {
+	cleanID := strings.TrimSpace(orderID)
+	if cleanID == "" {
+		return "", PaymentOrderRecord{}, false
+	}
+	entries, err := os.ReadDir(m.RootDir)
+	if err != nil {
+		return "", PaymentOrderRecord{}, false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), "_") {
+			continue
+		}
+		if rec, ok := m.FindPaymentOrder(entry.Name(), cleanID, cleanID); ok {
+			return entry.Name(), rec, true
+		}
+	}
+	return "", PaymentOrderRecord{}, false
+}
+
 // MarkPaymentOrderPaid atomically marks an order paid (idempotent: returns alreadyPaid=true if already captured).
-func (m *Manager) MarkPaymentOrderPaid(rawUID, orderID, paymentLinkID, razorpayPaymentID string) (PaymentOrderRecord, bool, error) {
+func (m *Manager) MarkPaymentOrderPaid(rawUID, orderID, razorpayOrderID, razorpayPaymentID string) (PaymentOrderRecord, bool, error) {
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
 		return PaymentOrderRecord{}, false, err
@@ -496,7 +515,7 @@ func (m *Manager) MarkPaymentOrderPaid(rawUID, orderID, paymentLinkID, razorpayP
 	orders := readJSONFile(ordersPath, []PaymentOrderRecord{})
 	for i := range orders {
 		if (orderID != "" && strings.EqualFold(orders[i].OrderID, orderID)) ||
-			(paymentLinkID != "" && orders[i].PaymentLinkID == paymentLinkID) {
+			(razorpayOrderID != "" && (orders[i].RazorpayOrderID == razorpayOrderID || orders[i].PaymentLinkID == razorpayOrderID)) {
 			if orders[i].Status == "paid" {
 				return orders[i], true, nil
 			}
@@ -531,7 +550,7 @@ func FormatOrderConfirmMessage(rec PaymentOrderRecord) string {
 	amtStr = strings.TrimSuffix(amtStr, ".00")
 	payID := rec.RazorpayPaymentID
 	if payID == "" {
-		payID = rec.PaymentLinkID
+		payID = rec.RazorpayOrderID
 	}
 	r := strings.NewReplacer(
 		"{{order_id}}", rec.OrderID,

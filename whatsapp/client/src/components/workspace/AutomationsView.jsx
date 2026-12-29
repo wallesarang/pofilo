@@ -863,7 +863,7 @@ export default function AutomationsView({
           const amt = fmt(c.amount || '499');
           const desc = fmt(c.description || activeDraft?.name || 'Order Payment');
           newBotBubbles.push({
-            text: `${fmt(c.text || 'Complete your payment securely:')}\n\n*Order ID:* WHP-DEMO01\n*Amount:* ₹${amt.replace(/^₹/, '')}\n*Item:* ${desc}\n*Pay Link:* https://rzp.io/i/live-auto-link\n\n_No screenshot needed — auto-confirms when paid._`
+            text: `${fmt(c.text || 'Complete your payment securely:')}\n\n*Order ID:* WHP-DEMO01\n*Amount:* ₹${amt.replace(/^₹/, '')}\n*Item:* ${desc}\n*Pay Now:* https://whape.5araang.in/rzp/pay/WHP-DEMO01\n\n_No screenshot needed — instant capture when paid._`
           });
           queue.push(...findOutEdges(node.id, 'out'));
         } else if (node.type === 'payment') {

@@ -17,6 +17,7 @@ import BlogSection from './components/BlogSection';
 import MessageTemplatesDemo from './components/MessageTemplatesDemo';
 import AntiBanTemplates from './components/AntiBanTemplates';
 import ContactPage from './components/ContactPage';
+import HostedPayPage from './components/HostedPayPage';
 import { PrivacyPolicyPage, TermsOfServicePage } from './components/LegalPages';
 import { LoginPage } from './components/ui/sign-in-page';
 import WorkspaceHome from './components/workspace/WorkspaceHome';
@@ -116,6 +117,7 @@ export default function App() {
       }
       return 'workspace';
     }
+    if (path.startsWith('/rzp/pay/')) return 'rzp_pay';
     if (path === '/docs' || path.startsWith('/docs')) return 'docs';
     if (path === '/templates' || path.startsWith('/templates')) return 'templates';
     if (path === '/contact' || path.startsWith('/contact')) return 'contact';
@@ -255,6 +257,8 @@ export default function App() {
           setWsSubTabState(loc.tab);
           setWsSubIdState(loc.subId || '');
         }
+      } else if (path.startsWith('/rzp/pay/')) {
+        setActiveTabState('rzp_pay');
       } else if (path === '/docs' || path.startsWith('/docs')) {
         setActiveTabState('docs');
       } else if (path === '/templates' || path.startsWith('/templates')) {
@@ -790,8 +794,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-[#1A1916] flex flex-col font-sans">
-      {/* 1. MARKETING NAVBAR - Completely removed on Workspace and Auth views */}
-      {activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' && (
+      {/* 1. MARKETING NAVBAR - Completely removed on Workspace, Auth, and Hosted Pay views */}
+      {activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' && activeTab !== 'rzp_pay' && (
         <Navbar
           activeTab={activeTab}
           setActiveTab={navigateTab}
@@ -803,7 +807,13 @@ export default function App() {
         />
       )}
 
-      <main className={`flex-1 ${activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' ? 'pt-14' : ''}`}>
+      <main className={`flex-1 ${activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' && activeTab !== 'rzp_pay' ? 'pt-14' : ''}`}>
+        {/* BRANDED HOSTED PAYMENT CHECKOUT: /rzp/pay/:orderId */}
+        {activeTab === 'rzp_pay' && (
+          <HostedPayPage
+            orderId={decodeURIComponent(window.location.pathname.replace(/^\/rzp\/pay\//i, '').split('/')[0] || '')}
+          />
+        )}
         {/* TAB 0: FULL-SCREEN SPLIT AUTH (LOGIN & SIGNUP) */}
         {(activeTab === 'login' || activeTab === 'signup') && (
           <LoginPage
@@ -1666,8 +1676,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Clean Footer - Only on non-workspace & non-auth tabs */}
-      {activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' && (
+      {/* Clean Footer - Only on non-workspace, non-auth, non-checkout tabs */}
+      {activeTab !== 'workspace' && activeTab !== 'login' && activeTab !== 'signup' && activeTab !== 'rzp_pay' && (
         <footer className="bg-white py-12 px-4 sm:px-6 font-sans">
           <div className="max-w-[1400px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-2.5">

@@ -157,9 +157,12 @@ export default function RazorpayNodeInspector({ config = {}, onChange, businessN
             {rzp.webhookUrl && (
               <div className="space-y-1">
                 <div className="text-[10px] font-mono uppercase text-[#8E8B82]">
-                  Razorpay Webhook URL (payment_link.paid)
+                  Branded Checkout URL + Optional Backup Webhook
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#EDF9F2] border border-[#CBEFD9] text-[10px] font-mono text-[#128C4A] truncate">
+                  https://whape.5araang.in/rzp/pay/{'<order_id>'}
+                </div>
+                <div className="flex items-center gap-1 pt-0.5">
                   <input
                     type="text"
                     readOnly
@@ -175,7 +178,7 @@ export default function RazorpayNodeInspector({ config = {}, onChange, businessN
                   </button>
                 </div>
                 <p className="text-[10px] text-[#7D7A72] leading-snug">
-                  Zero screenshots needed: payment auto-confirms on return page automatically, and adding this webhook also captures UPI payments if the customer closes their browser.
+                  Customers pay directly on whape.5araang.in/rzp/pay/id — instant HMAC capture fires WhatsApp Order ID confirmation immediately (zero screenshots, webhook optional backup).
                 </p>
               </div>
             )}

@@ -635,12 +635,15 @@ func main() {
 
 			if act.Type == "razorpay_link" && act.PaymentReq != nil {
 				reqCopy := *act.PaymentReq
-				reqCopy.CallbackBase = "https://wapi.5araang.in"
+				reqCopy.CallbackBase = cfg.FrontendURL
+				if strings.TrimSpace(reqCopy.CallbackBase) == "" {
+					reqCopy.CallbackBase = "https://whape.5araang.in"
+				}
 				orderRec, pErr := wsMgr.CreateMerchantPaymentLink(userID, reqCopy)
 				if pErr != nil {
-					log.Printf("[WS %s] Razorpay link creation failed: %v", userID, pErr)
+					log.Printf("[WS %s] Razorpay order creation failed: %v", userID, pErr)
 					if strings.TrimSpace(act.Text) != "" {
-						outText = strings.TrimSpace(reqCopy.PromptMessage+"\n"+act.Text)
+						outText = strings.TrimSpace(reqCopy.PromptMessage + "\n" + act.Text)
 					} else {
 						outText = ""
 					}
@@ -651,7 +654,7 @@ func main() {
 						promptLine = fmt.Sprintf("Complete your payment securely for *%s*:", orderRec.Description)
 					}
 					outText = fmt.Sprintf(
-						"%s\n\n*Order ID:* %s\n*Amount:* ₹%s\n*Pay Link:* %s\n\n_No screenshot needed — your order confirms automatically as soon as payment succeeds._",
+						"%s\n\n*Order ID:* %s\n*Amount:* ₹%s\n*Pay Now:* %s\n\n_No screenshot needed — your order confirms automatically the moment you pay._",
 						promptLine, orderRec.OrderID, amtStr, orderRec.ShortURL,
 					)
 					if wsMgr.HasMetaCloudConnected(userID) {
@@ -659,8 +662,8 @@ func main() {
 							To:          dest,
 							Type:        "cta_url",
 							Header:      orderRec.BusinessName,
-							Text:        fmt.Sprintf("%s\n\nOrder ID: %s\nAmount: ₹%s\nNo screenshot needed — confirms automatically.", promptLine, orderRec.OrderID, amtStr),
-							Footer:      "Secured by Razorpay",
+							Text:        fmt.Sprintf("%s\n\nOrder ID: %s\nAmount: ₹%s\nNo screenshot needed — instant confirmation.", promptLine, orderRec.OrderID, amtStr),
+							Footer:      "Instant Checkout · Razorpay",
 							ButtonLabel: "Pay ₹" + amtStr + " Now",
 							CTAUrl:      orderRec.ShortURL,
 						}
@@ -1640,7 +1643,118 @@ func main() {
 		})
 	}))
 
-	// Razorpay Webhook for per-merchant automated payment capture (payment_link.paid / payment.captured)
+	// Public Hosted Checkout Order Fetch: GET /api/pay/order/{orderId} (powers https://whape.5araang.in/rzp/pay/{orderId})
+	mux.HandleFunc("GET /api/pay/order/{orderId}", func(w http.ResponseWriter, r *http.Request) {
+		orderID := strings.TrimSpace(r.PathValue("orderId"))
+		uid, rec, found := wsMgr.FindPaymentOrderGlobal(orderID)
+		if !found {
+			writeJSON(w, 404, map[string]any{"success": false, "error": "Payment order not found or expired."})
+			return
+		}
+		mcCfg, err := wsMgr.GetMerchantRazorpay(uid)
+		if err != nil || !mcCfg.Connected {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Merchant payment gateway is currently unavailable."})
+			return
+		}
+		// If still pending, opportunistically check Razorpay Orders API in case customer already paid
+		if rec.Status != "paid" && rec.RazorpayOrderID != "" {
+			if paid, apiPayID, vErr := wsMgr.VerifyOrderPaidWithRazorpay(uid, rec.RazorpayOrderID); vErr == nil && paid {
+				if updated, alreadyPaid, mErr := wsMgr.MarkPaymentOrderPaid(uid, rec.OrderID, rec.RazorpayOrderID, apiPayID); mErr == nil {
+					rec = updated
+					if !alreadyPaid {
+						go finalizeCapturedOrder(uid, updated)
+					}
+				}
+			}
+		}
+		paise := rec.AmountPaise
+		if paise <= 0 {
+			paise = int64(rec.AmountINR * 100)
+		}
+		writeJSON(w, 200, map[string]any{
+			"success": true,
+			"order": map[string]any{
+				"orderId":           rec.OrderID,
+				"razorpayOrderId":   rec.RazorpayOrderID,
+				"razorpayKeyId":     mcCfg.KeyID, // publishable key ID only (never secret!)
+				"amountINR":         rec.AmountINR,
+				"amountPaise":       paise,
+				"currency":          "INR",
+				"businessName":      rec.BusinessName,
+				"description":       rec.Description,
+				"customerName":      rec.CustomerName,
+				"phone":             rec.Phone,
+				"status":            rec.Status,
+				"razorpayPaymentId": rec.RazorpayPaymentID,
+				"paidAt":            rec.PaidAt,
+			},
+		})
+	})
+
+	// Instant Cryptographic Capture Verify: POST /api/pay/order/{orderId}/verify
+	mux.HandleFunc("POST /api/pay/order/{orderId}/verify", func(w http.ResponseWriter, r *http.Request) {
+		orderID := strings.TrimSpace(r.PathValue("orderId"))
+		var body struct {
+			RazorpayOrderID   string `json:"razorpay_order_id"`
+			RazorpayPaymentID string `json:"razorpay_payment_id"`
+			RazorpaySignature string `json:"razorpay_signature"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid verification payload."})
+			return
+		}
+		uid, rec, found := wsMgr.FindPaymentOrderGlobal(orderID)
+		if !found {
+			writeJSON(w, 404, map[string]any{"success": false, "error": "Payment order not found."})
+			return
+		}
+		mcCfg, err := wsMgr.GetMerchantRazorpay(uid)
+		if err != nil || !mcCfg.Connected {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Merchant gateway unavailable."})
+			return
+		}
+		expectedOrderID := rec.RazorpayOrderID
+		if expectedOrderID == "" || body.RazorpayOrderID != expectedOrderID {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Order ID mismatch."})
+			return
+		}
+		if !workspace.VerifyCheckoutOrderSignature(expectedOrderID, body.RazorpayPaymentID, body.RazorpaySignature, mcCfg.KeySecret) {
+			writeJSON(w, 403, map[string]any{"success": false, "error": "Invalid payment signature."})
+			return
+		}
+		updated, alreadyPaid, mErr := wsMgr.MarkPaymentOrderPaid(uid, rec.OrderID, expectedOrderID, body.RazorpayPaymentID)
+		if mErr != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not record payment."})
+			return
+		}
+		if !alreadyPaid {
+			go finalizeCapturedOrder(uid, updated)
+		}
+		paise := updated.AmountPaise
+		if paise <= 0 {
+			paise = int64(updated.AmountINR * 100)
+		}
+		writeJSON(w, 200, map[string]any{
+			"success": true,
+			"order": map[string]any{
+				"orderId":           updated.OrderID,
+				"razorpayOrderId":   updated.RazorpayOrderID,
+				"razorpayKeyId":     mcCfg.KeyID,
+				"amountINR":         updated.AmountINR,
+				"amountPaise":       paise,
+				"currency":          "INR",
+				"businessName":      updated.BusinessName,
+				"description":       updated.Description,
+				"customerName":      updated.CustomerName,
+				"phone":             updated.Phone,
+				"status":            updated.Status,
+				"razorpayPaymentId": updated.RazorpayPaymentID,
+				"paidAt":            updated.PaidAt,
+			},
+		})
+	})
+
+	// Razorpay Webhook backup receiver for per-merchant automated payment capture (payment.captured / order.paid)
 	mux.HandleFunc("POST /api/webhooks/razorpay/{userId}", func(w http.ResponseWriter, r *http.Request) {
 		uid := workspace.SanitizeUserID(r.PathValue("userId"))
 		if uid == "" {
@@ -1672,19 +1786,20 @@ func main() {
 		var ev struct {
 			Event   string `json:"event"`
 			Payload struct {
-				PaymentLink struct {
+				Order struct {
 					Entity struct {
-						ID          string            `json:"id"`
-						ReferenceID string            `json:"reference_id"`
-						Status      string            `json:"status"`
-						Notes       map[string]string `json:"notes"`
+						ID      string            `json:"id"`
+						Receipt string            `json:"receipt"`
+						Status  string            `json:"status"`
+						Notes   map[string]string `json:"notes"`
 					} `json:"entity"`
-				} `json:"payment_link"`
+				} `json:"order"`
 				Payment struct {
 					Entity struct {
-						ID     string            `json:"id"`
-						Status string            `json:"status"`
-						Notes  map[string]string `json:"notes"`
+						ID      string            `json:"id"`
+						OrderID string            `json:"order_id"`
+						Status  string            `json:"status"`
+						Notes   map[string]string `json:"notes"`
 					} `json:"entity"`
 				} `json:"payment"`
 			} `json:"payload"`
@@ -1694,36 +1809,39 @@ func main() {
 			return
 		}
 
-		isPaidEvent := ev.Event == "payment_link.paid" || ev.Event == "payment.captured" || strings.EqualFold(ev.Payload.PaymentLink.Entity.Status, "paid")
+		isPaidEvent := ev.Event == "payment.captured" || ev.Event == "order.paid" || strings.EqualFold(ev.Payload.Payment.Entity.Status, "captured")
 		if !isPaidEvent {
 			w.WriteHeader(200)
 			return
 		}
 
-		plinkID := strings.TrimSpace(ev.Payload.PaymentLink.Entity.ID)
-		orderID := strings.TrimSpace(ev.Payload.PaymentLink.Entity.ReferenceID)
-		if orderID == "" {
-			orderID = strings.TrimSpace(ev.Payload.PaymentLink.Entity.Notes["whape_order_id"])
+		rzpOrderID := strings.TrimSpace(ev.Payload.Payment.Entity.OrderID)
+		if rzpOrderID == "" {
+			rzpOrderID = strings.TrimSpace(ev.Payload.Order.Entity.ID)
 		}
+		orderID := strings.TrimSpace(ev.Payload.Order.Entity.Receipt)
 		if orderID == "" {
 			orderID = strings.TrimSpace(ev.Payload.Payment.Entity.Notes["whape_order_id"])
 		}
+		if orderID == "" {
+			orderID = strings.TrimSpace(ev.Payload.Order.Entity.Notes["whape_order_id"])
+		}
 		payID := strings.TrimSpace(ev.Payload.Payment.Entity.ID)
 
-		foundOrder, ok := wsMgr.FindPaymentOrder(uid, orderID, plinkID)
+		foundOrder, ok := wsMgr.FindPaymentOrder(uid, orderID, rzpOrderID)
 		if !ok {
 			w.WriteHeader(200)
 			return
 		}
-		if plinkID == "" {
-			plinkID = foundOrder.PaymentLinkID
+		if rzpOrderID == "" {
+			rzpOrderID = foundOrder.RazorpayOrderID
 		}
 
-		// If merchant didn't set WebhookSecret, cross-verify live against Razorpay API so spoofed requests can never fake payment!
+		// If merchant didn't set WebhookSecret, cross-verify live against Razorpay Orders API so spoofed webhooks can never fake payment!
 		if !sigVerified {
-			paid, verifiedPayID, vErr := wsMgr.VerifyPaymentLinkPaidWithRazorpay(uid, plinkID)
+			paid, verifiedPayID, vErr := wsMgr.VerifyOrderPaidWithRazorpay(uid, rzpOrderID)
 			if vErr != nil || !paid {
-				log.Printf("[RZP-WH %s] Unverified payment link %s ignored", uid, plinkID)
+				log.Printf("[RZP-WH %s] Unverified order %s ignored", uid, rzpOrderID)
 				w.WriteHeader(200)
 				return
 			}
@@ -1732,81 +1850,12 @@ func main() {
 			}
 		}
 
-		updatedRec, alreadyPaid, mErr := wsMgr.MarkPaymentOrderPaid(uid, foundOrder.OrderID, plinkID, payID)
+		updatedRec, alreadyPaid, mErr := wsMgr.MarkPaymentOrderPaid(uid, foundOrder.OrderID, rzpOrderID, payID)
 		if mErr == nil && !alreadyPaid {
 			go finalizeCapturedOrder(uid, updatedRec)
 		}
 		w.WriteHeader(200)
 		_, _ = w.Write([]byte(`{"ok":true}`))
-	})
-
-	// Hosted Payment Return Callback Page (also live-verifies with Razorpay so auto-confirm works even without manual webhook!)
-	mux.HandleFunc("GET /api/pay/return/{userId}/{orderId}", func(w http.ResponseWriter, r *http.Request) {
-		uid := workspace.SanitizeUserID(r.PathValue("userId"))
-		orderID := strings.TrimSpace(r.PathValue("orderId"))
-		qPayID := strings.TrimSpace(r.URL.Query().Get("razorpay_payment_id"))
-		qLinkID := strings.TrimSpace(r.URL.Query().Get("razorpay_payment_link_id"))
-
-		rec, found := wsMgr.FindPaymentOrder(uid, orderID, qLinkID)
-		verifiedPaid := found && rec.Status == "paid"
-		if found && !verifiedPaid {
-			paid, apiPayID, vErr := wsMgr.VerifyPaymentLinkPaidWithRazorpay(uid, rec.PaymentLinkID)
-			if vErr == nil && paid {
-				if qPayID == "" {
-					qPayID = apiPayID
-				}
-				if updated, alreadyPaid, mErr := wsMgr.MarkPaymentOrderPaid(uid, rec.OrderID, rec.PaymentLinkID, qPayID); mErr == nil {
-					rec = updated
-					verifiedPaid = true
-					if !alreadyPaid {
-						go finalizeCapturedOrder(uid, updated)
-					}
-				}
-			}
-		}
-
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		biz := html.EscapeString(rec.BusinessName)
-		if biz == "" {
-			biz = "Whape Merchant"
-		}
-		safeOrd := html.EscapeString(rec.OrderID)
-		if safeOrd == "" {
-			safeOrd = html.EscapeString(orderID)
-		}
-		amt := strings.TrimSuffix(fmt.Sprintf("%.2f", rec.AmountINR), ".00")
-		safePayID := html.EscapeString(rec.RazorpayPaymentID)
-		if safePayID == "" {
-			safePayID = html.EscapeString(qPayID)
-		}
-		title := "Payment Confirmed"
-		badge := "PAID"
-		badgeBg := "#EDF9F2"
-		badgeColor := "#128C4A"
-		subtitle := "Your payment was captured automatically. Confirmation with your Order ID has been sent to your WhatsApp — no screenshot needed!"
-		if !verifiedPaid {
-			title = "Checking Payment Status"
-			badge = "PENDING"
-			badgeBg = "#FEF3C7"
-			badgeColor = "#92400E"
-			subtitle = "If you completed payment, your WhatsApp confirmation will arrive in a few seconds automatically."
-		}
-		fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s — %s</title>
-<style>body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#F7F6F2;color:#171614;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;}
-.card{background:#fff;border:1px solid #EAE8E1;border-radius:20px;padding:32px;max-width:420px;width:100%%;box-shadow:0 12px 36px rgba(0,0,0,.06);text-align:center;}
-.badge{display:inline-block;padding:5px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.06em;background:%s;color:%s;margin-bottom:14px;}
-h1{margin:0 0 6px;font-size:22px;letter-spacing:-.02em;}
-.biz{font-size:13px;color:#66635B;margin-bottom:18px;}
-.box{background:#FAF9F6;border:1px solid #EAE8E1;border-radius:14px;padding:14px 16px;text-align:left;font-size:13px;margin:16px 0;}
-.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #F0EFEA;}
-.row:last-child{border-bottom:none;}
-.k{color:#7D7A72;}.v{font-weight:600;font-family:ui-monospace,monospace;}
-p{font-size:13px;color:#55524B;line-height:1.55;margin:14px 0 22px;}
-a.btn{display:inline-block;width:100%%;box-sizing:border-box;padding:12px 18px;border-radius:12px;background:#128C4A;color:#fff;text-decoration:none;font-size:13.5px;font-weight:600;}</style></head>
-<body><div class="card"><div class="badge">%s</div><h1>%s</h1><div class="biz">%s</div>
-<div class="box"><div class="row"><span class="k">Order ID</span><span class="v">%s</span></div><div class="row"><span class="k">Amount</span><span class="v">₹%s</span></div><div class="row"><span class="k">Payment ID</span><span class="v">%s</span></div></div>
-<p>%s</p><a class="btn" href="https://wa.me/">Return to WhatsApp</a></div></body></html>`,
-			title, biz, badgeBg, badgeColor, badge, title, biz, safeOrd, amt, safePayID, subtitle)
 	})
 
 	// ---------------- META VERIFIED WHATSAPP CLOUD API ----------------

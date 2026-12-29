@@ -1,7 +1,7 @@
 // Direct WhatsApp API Gateway URL — strictly points to VPS backend (wapi.5araang.in)
 // Ignores any legacy wacapi.5araang.in environment variable on Vercel
 const rawEnvUrl = (import.meta.env.VITE_API_URL || '').trim();
-const API_BASE = (!rawEnvUrl || rawEnvUrl.toLowerCase().includes('wacapi'))
+export const API_BASE = (!rawEnvUrl || rawEnvUrl.toLowerCase().includes('wacapi'))
   ? 'https://wapi.5araang.in'
   : rawEnvUrl.replace(/\/$/, '');
 
