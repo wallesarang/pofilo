@@ -544,11 +544,11 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 					{"Created", createdDate, ""},
 					{"", "", ""},
 					{"Section", "Total Records", "Tab"},
-					{"Bookings & Appointments", "=COUNTA(Bookings!A2:A)", "Bookings"},
-					{"Customer Answers", "=COUNTA('Customer Answers'!A2:A)", "Customer Answers"},
-					{"WhatsApp Leads", "=COUNTA(Leads!A2:A)", "Leads"},
-					{"Automations & Client Media", "=COUNTA('Automations & Media'!A2:A)", "Automations & Media"},
-					{"Total Records", "=SUM(B5:B8)", "All Tabs"},
+					{"Bookings & Appointments", "=MAX(0,COUNTA(Bookings!A:A)-1)", "Bookings"},
+					{"Customer Answers", "=MAX(0,COUNTA('Customer Answers'!A:A)-1)", "Customer Answers"},
+					{"WhatsApp Leads", "=MAX(0,COUNTA(Leads!A:A)-1)", "Leads"},
+					{"Automations & Client Media", "=MAX(0,COUNTA('Automations & Media'!A:A)-1)", "Automations & Media"},
+					{"Total Records", "=SUM(B5:B8)+SUM(B10:B30)", "All Tabs"},
 				},
 			},
 			{
@@ -1067,7 +1067,7 @@ func (m *Manager) ProvisionCustomSheetModules(rawUID string, modules []SheetModu
 		})
 		summaryRows = append(summaryRows, []any{
 			mod.TabName,
-			fmt.Sprintf("=COUNTA('%s'!A2:A)", mod.TabName),
+			fmt.Sprintf("=MAX(0,COUNTA('%s'!A:A)-1)", mod.TabName),
 			mod.TabName,
 		})
 		styleReqs = append(styleReqs,
@@ -1147,7 +1147,7 @@ func (m *Manager) ProvisionCustomSheetModules(rawUID string, modules []SheetModu
 	if len(summaryRows) > 0 {
 		if _, hasSummary := existingTabs["summary"]; hasSummary {
 			sumBody, _ := json.Marshal(map[string]any{"values": summaryRows})
-			sumURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+			sumURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE",
 				url.PathEscape(spreadsheetID), url.PathEscape("Summary!A:C"))
 			sumReq, _ := http.NewRequest("POST", sumURL, bytes.NewReader(sumBody))
 			sumReq.Header.Set("Authorization", "Bearer "+accessToken)
@@ -1293,7 +1293,7 @@ func (m *Manager) appendViaGoogleAPI(rawUID, spreadsheetID string, row SheetRowP
 			imgFormula := ""
 			if u := strings.TrimSpace(row.ImageURL); strings.HasPrefix(strings.ToLower(u), "https://") || strings.HasPrefix(strings.ToLower(u), "http://") {
 				safeURL := strings.ReplaceAll(u, `"`, "")
-				imgFormula = fmt.Sprintf(`=IMAGE("%s")`, safeURL)
+				imgFormula = fmt.Sprintf(`=HYPERLINK("%s","Open Image")`, safeURL)
 			}
 			values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.ImageURL, imgFormula, row.Status}
 		default: // "booking", "test"
@@ -1302,41 +1302,62 @@ func (m *Manager) appendViaGoogleAPI(rawUID, spreadsheetID string, row SheetRowP
 		}
 	}
 
-	body, _ := json.Marshal(map[string]any{
-		"values": [][]any{values},
-	})
-	endpoint := fmt.Sprintf(
-		"https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
-		url.PathEscape(spreadsheetID),
-		url.PathEscape(targetRange),
-	)
-	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
+	doAppend := func() (int, string, error) {
+		body, _ := json.Marshal(map[string]any{
+			"values": [][]any{values},
+		})
+		endpoint := fmt.Sprintf(
+			"https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE",
+			url.PathEscape(spreadsheetID),
+			url.PathEscape(targetRange),
+		)
+		req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+		if err != nil {
+			return 0, "", err
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+		req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 12 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		var gErr struct {
-			Error *struct {
-				Message string `json:"message"`
-			} `json:"error"`
+		client := &http.Client{Timeout: 12 * time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, "", err
 		}
-		_ = json.Unmarshal(errBody, &gErr)
-		if gErr.Error != nil && gErr.Error.Message != "" {
-			return fmt.Errorf("Google Sheets API: %s", gErr.Error.Message)
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			var gErr struct {
+				Error *struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			_ = json.Unmarshal(errBody, &gErr)
+			msg := fmt.Sprintf("HTTP %d", resp.StatusCode)
+			if gErr.Error != nil && gErr.Error.Message != "" {
+				msg = gErr.Error.Message
+			}
+			return resp.StatusCode, msg, fmt.Errorf("Google Sheets API: %s", msg)
 		}
-		return fmt.Errorf("Google Sheets API returned HTTP %d", resp.StatusCode)
+		return resp.StatusCode, "", nil
 	}
-	return nil
+
+	status, errMsg, appendErr := doAppend()
+	// Auto-create missing custom tab (e.g., "Support Tickets") and retry once
+	if appendErr != nil && status == 400 && strings.Contains(strings.ToLower(errMsg), "unable to parse range") {
+		if customTab := sanitizeSheetTabName(row.TargetTab); customTab != "" {
+			_, _, provErr := m.ProvisionCustomSheetModules(rawUID, []SheetModuleSpec{{
+				TabName:     customTab,
+				Description: "Auto-created by Whape automation",
+				Columns:     []string{"Timestamp", "Customer", "Phone", "Workflow", "Field", "Details", "Status"},
+				AccentColor: "green",
+			}}, clientID, clientSecret)
+			if provErr == nil {
+				_, _, retryErr := doAppend()
+				return retryErr
+			}
+		}
+	}
+	return appendErr
 }
 
 func postToAppsScript(webhookURL string, row SheetRowPayload) error {

@@ -614,6 +614,12 @@ func main() {
 					if connCfg.GoogleSheet.Connected {
 						if sErr := wsMgr.PushRowToGoogleSheet(u, r, cfg.GoogleClientID, cfg.GoogleClientSecret); sErr != nil {
 							log.Printf("[WS %s] Google Sheet sync failed: %v", u, sErr)
+						} else {
+							tabLabel := r.TargetTab
+							if tabLabel == "" {
+								tabLabel = r.Type
+							}
+							log.Printf("[WS %s] Google Sheet synced (%s -> %s)", u, r.Workflow, tabLabel)
 						}
 					}
 					shouldWaAlert := connCfg.WhatsAppAlert.Enabled && connCfg.WhatsAppAlert.OwnerPhone != "" &&

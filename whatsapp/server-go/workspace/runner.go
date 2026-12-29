@@ -173,10 +173,22 @@ func parseListMenuOptions(cfg map[string]any) []ListMenuOption {
 			if handle == "" {
 				handle = fmt.Sprintf("opt-%d", idx)
 			}
+			kwStr := ""
+			if kwSlice, isArr := m["keywords"].([]any); isArr {
+				parts := make([]string, 0, len(kwSlice))
+				for _, item := range kwSlice {
+					if s := strings.TrimSpace(fmt.Sprint(item)); s != "" {
+						parts = append(parts, s)
+					}
+				}
+				kwStr = strings.Join(parts, ", ")
+			} else {
+				kwStr = cfgStr(m, "keywords")
+			}
 			out = append(out, ListMenuOption{
 				Number:   num,
 				Label:    label,
-				Keywords: cfgStr(m, "keywords"),
+				Keywords: kwStr,
 				Reply:    cfgStr(m, "reply"),
 				Handle:   handle,
 			})
@@ -285,7 +297,7 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 		if len(exact) > 0 {
 			return exact
 		}
-		if handle == "" || handle == "true" {
+		if handle == "" || handle == "true" || strings.HasPrefix(handle, "opt-") {
 			return fallback
 		}
 		return nil
@@ -681,6 +693,23 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 				SourceName: auto.Name,
 			})
 			*pendingDelay = 0
+			hCustName := strings.TrimSpace(pushName)
+			if hCustName == "" || hCustName == "." {
+				hCustName = phone
+			}
+			actions = append(actions, ExecutionAction{
+				Type:       "sheet_sync",
+				SourceName: auto.Name,
+				SheetRow: &SheetRowPayload{
+					Type:     "ticket",
+					Workflow: auto.Name,
+					Customer: hCustName,
+					Phone:    phone,
+					Field:    "Human Handover",
+					Answer:   lastAnswer,
+					Status:   "Handover",
+				},
+			})
 			for _, tm := range team {
 				if tm.Active && tm.Phone != "" {
 					actions = append(actions, ExecutionAction{
@@ -722,6 +751,27 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 				SourceName: auto.Name,
 			})
 			*pendingDelay = 0
+			oCustName := strings.TrimSpace(pushName)
+			if oCustName == "" || oCustName == "." {
+				oCustName = phone
+			}
+			orderAns := lastAnswer
+			if len(details) > 0 {
+				orderAns = strings.Join(details, " | ")
+			}
+			actions = append(actions, ExecutionAction{
+				Type:       "sheet_sync",
+				SourceName: auto.Name,
+				SheetRow: &SheetRowPayload{
+					Type:     "order",
+					Workflow: auto.Name,
+					Customer: oCustName,
+					Phone:    phone,
+					Field:    orderID,
+					Answer:   orderAns,
+					Status:   "Confirmed",
+				},
+			})
 
 		case "coupon":
 			code := cfgStr(cfg, "code")
@@ -767,6 +817,14 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 			if custName == "" || custName == "." {
 				custName = phone
 			}
+			sheetAnswer := strings.TrimSpace(lastAnswer)
+			if choice := strings.TrimSpace(collected["choice"]); choice != "" && !strings.Contains(strings.ToLower(sheetAnswer), strings.ToLower(choice)) {
+				if sheetAnswer != "" {
+					sheetAnswer = "[" + choice + "] " + sheetAnswer
+				} else {
+					sheetAnswer = choice
+				}
+			}
 			actions = append(actions, ExecutionAction{
 				Type:       "sheet_sync",
 				SourceName: auto.Name,
@@ -776,7 +834,7 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 					Customer:  custName,
 					Phone:     phone,
 					Field:     fieldLabel,
-					Answer:    lastAnswer,
+					Answer:    sheetAnswer,
 					ImageURL:  cfgStr(cfg, "imageUrl"),
 					Status:    statusVal,
 					TargetTab: cfgStr(cfg, "sheetTab"),
