@@ -112,12 +112,15 @@ func (m *Manager) RebuildRAGIndex(rawUID string) (RAGIndex, error) {
 		})
 	}
 
-	// 1. Business Profile
+	// 1. Business Profile & BUSINESS.md Model File
 	ov, _ := m.GetOverview(uid)
 	if ov.Profile.BusinessName != "" || ov.Profile.BusinessType != "" {
 		addDoc("profile", "profile", "Business Profile",
 			fmt.Sprintf("Business Name: %s | Business Type: %s",
 				ov.Profile.BusinessName, ov.Profile.BusinessType))
+	}
+	if strings.TrimSpace(ov.BusinessReadme) != "" {
+		addDoc("business_readme", "business_model", "Business Model File (BUSINESS.md)", ov.BusinessReadme)
 	}
 
 	// 2. Google Sheets Schema & Custom Business Modules

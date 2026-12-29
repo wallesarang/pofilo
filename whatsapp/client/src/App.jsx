@@ -1438,6 +1438,7 @@ export default function App() {
                         workspace={workspaceData}
                         isPro={isPro}
                         currentPlan={currentPlan}
+                        urlSubId={wsSubId}
                         onOpenUpgrade={(plan = 'pro') => {
                           setSelectedUpgradePlan(plan);
                           setIsUpgradeModalOpen(true);

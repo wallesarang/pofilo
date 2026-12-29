@@ -21,12 +21,16 @@ import {
   ChevronDown,
   ChevronUp,
   GripHorizontal,
-  ArrowUpRight
+  ArrowUpRight,
+  FileText,
+  Download
 } from 'lucide-react';
 import {
   fetchWorkspaceAI,
   saveWorkspaceAI,
-  testWorkspaceAI
+  testWorkspaceAI,
+  fetchBusinessReadme,
+  saveBusinessReadme
 } from '../../lib/workspaceApi';
 import { buildBezierPath } from './N8nCanvas';
 
@@ -186,13 +190,39 @@ const BUILTIN_PROMPT_MODULES = [
 const MODULE_MARKER = '\n\n--- WAPP_AI_MODULES ---\n';
 
 const DEFAULT_POS = {
-  trigger: { x: 24, y: 54 },
-  agent: { x: 274, y: 40 },
-  reply: { x: 586, y: 54 },
-  model: { x: 46, y: 218 },
-  knowledge: { x: 276, y: 218 },
-  handover: { x: 506, y: 218 }
+  trigger: { x: 20, y: 50 },
+  agent: { x: 266, y: 36 },
+  reply: { x: 580, y: 50 },
+  model: { x: 18, y: 218 },
+  readme: { x: 204, y: 218 },
+  knowledge: { x: 390, y: 218 },
+  handover: { x: 576, y: 218 }
 };
+
+const STARTER_BUSINESS_README = `# BUSINESS.md — Business Model & AI Context
+
+## 1. Business Overview
+- **Business Name:** Untitled
+- **What we do:** Describe your core products or services in 1–2 lines.
+- **Location & Hours:** City / Online · Mon–Sat, 10 AM – 8 PM
+
+## 2. Products, Services & Pricing
+- **Starter Package:** ₹499 — Brief details
+- **Pro / Premium Package:** ₹1,499 — Brief details
+
+## 3. Orders, Booking & Delivery Rules
+- Delivery / fulfillment time: Same day / 2–4 business days
+- Payment modes: UPI / Razorpay / Cash on Delivery
+- Minimum order or advance deposit (if any): None
+
+## 4. Refund, Return & Support Policy
+- Support SLA: Reply within 15 minutes during business hours
+- Refund / exchange window: 7 days
+
+## 5. Brand Tone & Guardrails
+- Always reply concisely in 1–3 short WhatsApp lines
+- Match the customer's language (English, Malayalam, Manglish, Hindi, Hinglish)
+- Never invent prices or discounts not listed above`;
 
 function normalizeTier(raw) {
   const v = String(raw || '').toLowerCase();
@@ -243,19 +273,26 @@ export default function AiSettingsView({
   user,
   workspace,
   isPro = false,
+  urlSubId = '',
   onOpenUpgrade,
   onNavigate,
   showToast
 }) {
   const safeUid = String(user?.id || user?.email || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const posKey = `wh_wapp_ai_pos_v2_${safeUid}`;
+  const posKey = `wh_wapp_ai_pos_v3_${safeUid}`;
   const modKey = `wh_wapp_ai_attached_v2_${safeUid}`;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Selected canvas node: 'agent' | 'model' | 'knowledge' | 'handover' | 'mod:<id>'
-  const [selectedNode, setSelectedNode] = useState('agent');
+  // Selected canvas node: 'agent' | 'model' | 'readme' | 'knowledge' | 'handover' | 'mod:<id>'
+  const [selectedNode, setSelectedNode] = useState(() => (urlSubId === 'readme' ? 'readme' : 'agent'));
+  const [businessReadme, setBusinessReadme] = useState(() => String(workspace?.businessReadme || ''));
+  const [savingReadme, setSavingReadme] = useState(false);
+
+  useEffect(() => {
+    if (urlSubId === 'readme') setSelectedNode('readme');
+  }, [urlSubId]);
   const [nodePos, setNodePos] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(posKey) || 'null');
@@ -377,9 +414,10 @@ export default function AiSettingsView({
 
   useEffect(() => {
     let active = true;
-    fetchWorkspaceAI().then((res) => {
+    Promise.all([fetchWorkspaceAI(), fetchBusinessReadme()]).then(([res, rm]) => {
       if (!active) return;
       if (res.success && res.ai) applyServerConfig(res.ai);
+      if (rm.success) setBusinessReadme(rm.content || '');
       setLoading(false);
     });
     return () => {
@@ -475,6 +513,28 @@ export default function AiSettingsView({
     }
   };
 
+  const handleSaveReadme = async () => {
+    setSavingReadme(true);
+    const res = await saveBusinessReadme(businessReadme);
+    setSavingReadme(false);
+    if (res.success) {
+      if (showToast) showToast('BUSINESS.md saved & synced to Wapp AI');
+    } else if (showToast) {
+      showToast(res.error || 'Could not save BUSINESS.md');
+    }
+  };
+
+  const handleDownloadReadme = () => {
+    const content = businessReadme.trim() || STARTER_BUSINESS_README;
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'BUSINESS.md';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const runSim = async (msgText) => {
     const q = String(msgText || '').trim();
     if (!q || testing) return;
@@ -562,6 +622,7 @@ export default function AiSettingsView({
   const pAgent = nodePos.agent || DEFAULT_POS.agent;
   const pReply = nodePos.reply || DEFAULT_POS.reply;
   const pModel = nodePos.model || DEFAULT_POS.model;
+  const pReadme = nodePos.readme || DEFAULT_POS.readme;
   const pKnow = nodePos.knowledge || DEFAULT_POS.knowledge;
   const pHand = nodePos.handover || DEFAULT_POS.handover;
 
@@ -662,11 +723,12 @@ export default function AiSettingsView({
                     stroke={litNodes.has('reply') ? '#128C4A' : '#B9B5AA'}
                     strokeWidth={litNodes.has('reply') ? 2.5 : 2}
                   />
-                  {/* Agent bottom ports -> Sub-nodes (Model, Knowledge, Handover) */}
+                  {/* Agent bottom ports -> Sub-nodes (Model, BUSINESS.md, Knowledge, Handover) */}
                   {[
-                    { ax: pAgent.x + 52, ay: pAgent.y + 106, bx: pModel.x + 95, by: pModel.y, lit: litNodes.has('model') },
-                    { ax: pAgent.x + 125, ay: pAgent.y + 106, bx: pKnow.x + 95, by: pKnow.y, lit: litNodes.has('knowledge') },
-                    { ax: pAgent.x + 198, ay: pAgent.y + 106, bx: pHand.x + 95, by: pHand.y, lit: litNodes.has('handover') }
+                    { ax: pAgent.x + 36, ay: pAgent.y + 106, bx: pModel.x + 86, by: pModel.y, lit: litNodes.has('model') },
+                    { ax: pAgent.x + 95, ay: pAgent.y + 106, bx: pReadme.x + 86, by: pReadme.y, lit: litNodes.has('knowledge') },
+                    { ax: pAgent.x + 155, ay: pAgent.y + 106, bx: pKnow.x + 86, by: pKnow.y, lit: litNodes.has('knowledge') },
+                    { ax: pAgent.x + 214, ay: pAgent.y + 106, bx: pHand.x + 86, by: pHand.y, lit: litNodes.has('handover') }
                   ].map((w, i) => (
                     <path
                       key={i}
@@ -746,14 +808,16 @@ export default function AiSettingsView({
                   </p>
 
                   {/* Bottom Attachment Port Dots */}
-                  <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9.5px] font-mono text-white/55 px-1">
+                  <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] font-mono text-white/55 px-0.5">
                     <span>Model</span>
-                    <span>Knowledge</span>
+                    <span>BUSINESS.md</span>
+                    <span>FAQs</span>
                     <span>Takeover</span>
                   </div>
-                  <span className="absolute left-[46px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
-                  <span className="absolute left-[119px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
-                  <span className="absolute left-[192px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[30px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[89px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[149px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[208px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
                 </div>
 
                 {/* NODE 3: WHATSAPP REPLY OUTPUT */}
@@ -782,7 +846,7 @@ export default function AiSettingsView({
                 {/* SUB-NODE A: MODEL & API KEY */}
                 <div
                   onPointerDown={(e) => startNodeDrag(e, 'model', 'model')}
-                  style={{ left: pModel.x, top: pModel.y, width: 190 }}
+                  style={{ left: pModel.x, top: pModel.y, width: 172 }}
                   className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
                     selectedNode === 'model'
                       ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
@@ -791,7 +855,7 @@ export default function AiSettingsView({
                         : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
                   }`}
                 >
-                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-[#171614] border-2 border-white" />
+                  <span className="absolute left-[80px] -top-2 w-3 h-3 rounded-full bg-[#171614] border-2 border-white" />
                   <div className="flex items-center gap-2">
                     <span className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
                       <Key className="w-3.5 h-3.5" />
@@ -808,10 +872,37 @@ export default function AiSettingsView({
                   </div>
                 </div>
 
-                {/* SUB-NODE B: FAQS & CATALOG KNOWLEDGE */}
+                {/* SUB-NODE B: BUSINESS.md MODEL FILE */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'readme', 'readme')}
+                  style={{ left: pReadme.x, top: pReadme.y, width: 172 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
+                    selectedNode === 'readme'
+                      ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
+                      : litNodes.has('knowledge')
+                        ? 'border-[#25D366]'
+                        : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
+                  }`}
+                >
+                  <span className="absolute left-[80px] -top-2 w-3 h-3 rounded-full bg-[#171614] border-2 border-white" />
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-[#171614] text-[#25D366] flex items-center justify-center shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Model File</div>
+                      <div className="text-xs font-semibold text-[#171614] truncate">BUSINESS.md</div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[10.5px] text-[#7D7A72] truncate">
+                    {businessReadme.trim() ? `${businessReadme.trim().length} chars loaded` : 'Click to write model'}
+                  </div>
+                </div>
+
+                {/* SUB-NODE C: FAQS & CATALOG KNOWLEDGE */}
                 <div
                   onPointerDown={(e) => startNodeDrag(e, 'knowledge', 'knowledge')}
-                  style={{ left: pKnow.x, top: pKnow.y, width: 190 }}
+                  style={{ left: pKnow.x, top: pKnow.y, width: 172 }}
                   className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
                     selectedNode === 'knowledge'
                       ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
@@ -820,7 +911,7 @@ export default function AiSettingsView({
                         : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
                   }`}
                 >
-                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-[#128C4A] border-2 border-white" />
+                  <span className="absolute left-[80px] -top-2 w-3 h-3 rounded-full bg-[#128C4A] border-2 border-white" />
                   <div className="flex items-center gap-2">
                     <span className="w-7 h-7 rounded-lg bg-[#EDF9F2] border border-[#CBEFD9] text-[#128C4A] flex items-center justify-center shrink-0">
                       <BookOpen className="w-3.5 h-3.5" />
@@ -835,10 +926,10 @@ export default function AiSettingsView({
                   </div>
                 </div>
 
-                {/* SUB-NODE C: HUMAN TAKEOVER */}
+                {/* SUB-NODE D: HUMAN TAKEOVER */}
                 <div
                   onPointerDown={(e) => startNodeDrag(e, 'handover', 'handover')}
-                  style={{ left: pHand.x, top: pHand.y, width: 190 }}
+                  style={{ left: pHand.x, top: pHand.y, width: 172 }}
                   className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
                     selectedNode === 'handover'
                       ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
@@ -847,7 +938,7 @@ export default function AiSettingsView({
                         : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
                   }`}
                 >
-                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-blue-600 border-2 border-white" />
+                  <span className="absolute left-[80px] -top-2 w-3 h-3 rounded-full bg-blue-600 border-2 border-white" />
                   <div className="flex items-center gap-2">
                     <span className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
                       <ShieldAlert className="w-3.5 h-3.5" />
@@ -934,6 +1025,7 @@ export default function AiSettingsView({
                 <span className="text-xs font-semibold text-[#171614] truncate">
                   {selectedNode === 'agent' && 'Wapp AI · System Prompt'}
                   {selectedNode === 'model' && 'Chat Model & API Key'}
+                  {selectedNode === 'readme' && 'BUSINESS.md · Model File'}
                   {selectedNode === 'knowledge' && 'FAQs & Product Catalog'}
                   {selectedNode === 'handover' && 'Human Takeover Rules'}
                   {selectedMod && `Module · ${selectedMod.name}`}
@@ -1098,6 +1190,52 @@ export default function AiSettingsView({
                 </>
               )}
 
+              {/* INSPECTOR: BUSINESS.md MODEL FILE */}
+              {selectedNode === 'readme' && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#66635B]">
+                      Your single business model file fed into Wapp AI &amp; RAG
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setBusinessReadme(STARTER_BUSINESS_README)}
+                        className="px-2 py-1 rounded-lg bg-[#FAF9F6] hover:bg-[#EDF9F2] border border-[#DEDCD4] text-[10.5px] font-medium text-[#171614] cursor-pointer"
+                      >
+                        Load Template
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadReadme}
+                        className="p-1 rounded-lg bg-[#FAF9F6] hover:bg-[#F0EFEA] border border-[#DEDCD4] text-[#55524B] cursor-pointer"
+                        title="Download BUSINESS.md"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={10}
+                    value={businessReadme}
+                    onChange={(e) => setBusinessReadme(e.target.value)}
+                    placeholder="# BUSINESS.md&#10;Write your business overview, services, prices, policies, timings & brand tone..."
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-[11.5px] font-mono outline-none resize-none leading-relaxed"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={savingReadme}
+                    onClick={handleSaveReadme}
+                    className="w-full py-2 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {savingReadme ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    <span>{savingReadme ? 'Saving BUSINESS.md...' : 'Save BUSINESS.md'}</span>
+                  </button>
+                </>
+              )}
+
               {/* INSPECTOR: FAQS & CATALOG */}
               {selectedNode === 'knowledge' && (
                 <>
@@ -1201,14 +1339,16 @@ export default function AiSettingsView({
                 </>
               )}
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-2 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
-              </button>
+              {selectedNode !== 'readme' && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-2 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              )}
             </div>
           </form>
 

@@ -219,12 +219,13 @@ type Community struct {
 }
 
 type Overview struct {
-	Profile     BusinessProfile     `json:"profile"`
-	Automations []Automation        `json:"automations"`
-	CRM         CRMData             `json:"crm"`
-	Broadcasts  []BroadcastCampaign `json:"broadcasts"`
-	Team        []TeamMember        `json:"team"`
-	Communities []Community         `json:"communities"`
+	Profile        BusinessProfile     `json:"profile"`
+	Automations    []Automation        `json:"automations"`
+	CRM            CRMData             `json:"crm"`
+	Broadcasts     []BroadcastCampaign `json:"broadcasts"`
+	Team           []TeamMember        `json:"team"`
+	Communities    []Community         `json:"communities"`
+	BusinessReadme string              `json:"businessReadme,omitempty"`
 }
 
 // ---------------- MANAGER ----------------
@@ -329,15 +330,69 @@ func (m *Manager) GetOverview(rawUID string) (*Overview, error) {
 	bcasts := readJSONFile(filepath.Join(dir, "broadcasts.json"), []BroadcastCampaign{})
 	team := readJSONFile(filepath.Join(dir, "team.json"), []TeamMember{})
 	comms := readJSONFile(filepath.Join(dir, "community.json"), []Community{})
+	readmeBytes, _ := os.ReadFile(filepath.Join(dir, "business_readme.md"))
 
 	return &Overview{
-		Profile:     profile,
-		Automations: autos,
-		CRM:         crm,
-		Broadcasts:  bcasts,
-		Team:        team,
-		Communities: comms,
+		Profile:        profile,
+		Automations:    autos,
+		CRM:            crm,
+		Broadcasts:     bcasts,
+		Team:           team,
+		Communities:    comms,
+		BusinessReadme: string(readmeBytes),
 	}, nil
+}
+
+// ---------------- BUSINESS README (MODEL FILE) ----------------
+
+func (m *Manager) GetBusinessReadme(rawUID string) (string, string, error) {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return "", "", err
+	}
+	l := m.userLock(uid)
+	l.RLock()
+	defer l.RUnlock()
+
+	p := filepath.Join(dir, "business_readme.md")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", "", nil
+		}
+		return "", "", err
+	}
+	updatedAt := ""
+	if info, stErr := os.Stat(p); stErr == nil {
+		updatedAt = info.ModTime().UTC().Format(time.RFC3339)
+	}
+	return string(b), updatedAt, nil
+}
+
+func (m *Manager) SaveBusinessReadme(rawUID, content string) (string, error) {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return "", err
+	}
+	clean := strings.TrimSpace(content)
+	if len(clean) > 32000 {
+		clean = clean[:32000]
+	}
+	l := m.userLock(uid)
+	l.Lock()
+	p := filepath.Join(dir, "business_readme.md")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(clean), 0o600); err != nil {
+		l.Unlock()
+		return "", err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		l.Unlock()
+		return "", err
+	}
+	l.Unlock()
+	_, _ = m.RebuildRAGIndex(uid)
+	return time.Now().UTC().Format(time.RFC3339), nil
 }
 
 // ---------------- PROFILE ----------------
@@ -353,7 +408,7 @@ func (m *Manager) SaveProfile(rawUID string, p BusinessProfile) (BusinessProfile
 
 	p.BusinessName = clipText(p.BusinessName, 120)
 	if p.BusinessName == "" {
-		p.BusinessName = "My Business"
+		p.BusinessName = "Untitled"
 	}
 	p.BusinessType = clipText(p.BusinessType, 80)
 	p.WelcomeMessage = clipText(p.WelcomeMessage, MaxMessageLength)

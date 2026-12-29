@@ -13,9 +13,11 @@ import {
   TrendingUp,
   BarChart3,
   PieChart,
-  Clock,
   CheckCircle2,
-  Check
+  Check,
+  FileText,
+  Target,
+  Activity
 } from 'lucide-react';
 import { upsertWorkspaceAutomation } from '../../lib/workspaceApi';
 
@@ -235,6 +237,49 @@ export default function WorkspaceHome({
     const totalAutoHits = automations.reduce((sum, a) => sum + (Number(a.hitCount) || 0), 0);
     const optedInCount = filteredLeads.filter((c) => c.optedIn && !c.unsubscribed).length;
 
+    // Message Reply Conversion Rate (% of inbound conversations that received an auto/agent reply)
+    let chatsWithInbound = 0;
+    let chatsReplied = 0;
+    let convertedLeads = 0;
+    const convertedTags = new Set(['order', 'paid', 'booked', 'confirmed', 'vip', 'customer', 'closed']);
+    for (const c of filteredLeads) {
+      const msgs = Array.isArray(c.messages) ? c.messages : [];
+      const hasIn = msgs.some((m) => m.direction === 'in');
+      const hasOut = msgs.some((m) => m.direction === 'out' || m.direction === 'auto');
+      if (hasIn) {
+        chatsWithInbound++;
+        if (hasOut) chatsReplied++;
+      }
+      if (convertedTags.has(String(c.tag || '').trim().toLowerCase())) {
+        convertedLeads++;
+      }
+    }
+
+    // Delivery Success Rate across outbound logs + CRM replies
+    let deliveredOut = 0;
+    let failedOut = 0;
+    for (const l of logs || []) {
+      const ts = l.created_at || l.createdAt || l.timestamp;
+      if (cutoffTs && ts) {
+        const d = new Date(ts);
+        if (!Number.isNaN(d.getTime()) && d.getTime() < cutoffTs) continue;
+      }
+      const st = String(l.status || 'sent').toLowerCase();
+      if (st.includes('fail') || st.includes('err')) failedOut++;
+      else deliveredOut++;
+    }
+    deliveredOut += Math.max(0, outboundInRange - (deliveredOut + failedOut));
+    const totalAttempts = deliveredOut + failedOut;
+    const deliverySuccessRate = totalAttempts > 0 ? Math.round((deliveredOut / totalAttempts) * 100) : 100;
+    const replyConversionRate =
+      chatsWithInbound > 0
+        ? Math.round((chatsReplied / chatsWithInbound) * 100)
+        : inboundInRange > 0
+          ? Math.min(100, Math.round((outboundInRange / inboundInRange) * 100))
+          : 0;
+    const leadConversionRate =
+      filteredLeads.length > 0 ? Math.round((convertedLeads / filteredLeads.length) * 100) : 0;
+
     return {
       series,
       totalMsgsInRange,
@@ -244,7 +289,16 @@ export default function WorkspaceHome({
       newLeadsCount: filteredLeads.length,
       optedInCount,
       tagBreakdown,
-      totalAutoHits
+      totalAutoHits,
+      chatsWithInbound,
+      chatsReplied,
+      convertedLeads,
+      deliveredOut,
+      failedOut,
+      totalAttempts,
+      deliverySuccessRate,
+      replyConversionRate,
+      leadConversionRate
     };
   }, [contacts, logs, automations, activeRange]);
 
@@ -314,12 +368,21 @@ export default function WorkspaceHome({
       ? workspace.profile.businessName
       : 'Untitled';
 
+  const businessReadme = String(workspace?.businessReadme || '').trim();
+  const hasCatalogData = products.length > 0 && Boolean(gs.connected);
+
   const setupSteps = [
     {
       done: hasOwnDevice,
       label: 'Connect WhatsApp number',
       action: () => onNavigate('device'),
       cta: hasOwnDevice ? 'Connected' : 'Scan QR'
+    },
+    {
+      done: Boolean(businessReadme),
+      label: 'Create BUSINESS.md model file',
+      action: () => onNavigate('ai', 'readme'),
+      cta: businessReadme ? 'Ready' : 'Write'
     },
     {
       done: activeAutomations.length > 0,
@@ -332,12 +395,6 @@ export default function WorkspaceHome({
       label: 'Connect Google Sheets database',
       action: () => onNavigate('connectors'),
       cta: gs.connected ? 'Connected' : 'Connect'
-    },
-    {
-      done: products.length > 0,
-      label: 'Add products to catalog',
-      action: () => onNavigate('crm'),
-      cta: products.length > 0 ? `${products.length} items` : 'Add'
     }
   ];
   const completedSteps = setupSteps.filter((s) => s.done).length;
@@ -476,27 +533,44 @@ export default function WorkspaceHome({
           </p>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('crm')}
-          className="text-left rounded-2xl bg-white border border-[#EAE8E1] hover:border-[#CFCBC0] p-4 transition-colors cursor-pointer"
-        >
+        <div className="rounded-2xl bg-white border border-[#EAE8E1] p-4">
           <div className="flex items-center justify-between text-[11.5px] text-[#7D7A72]">
-            <span>Catalog Products</span>
-            <Package className="w-3.5 h-3.5 text-[#7C3AED]" />
+            <span>Reply Conversion</span>
+            <Target className="w-3.5 h-3.5 text-[#128C4A]" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl font-semibold tracking-tight text-[#171614] tabular-nums">
-              {products.length}
+              {analytics.replyConversionRate}%
             </span>
-            <span className="text-[11px] text-[#128C4A]">
-              {inStockProducts.length} in stock
+            <span className="text-[11px] text-[#128C4A] font-medium">
+              replied
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#F0EFEA] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#128C4A] transition-all"
+              style={{ width: `${Math.max(4, analytics.replyConversionRate)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-[#EAE8E1] p-4">
+          <div className="flex items-center justify-between text-[11.5px] text-[#7D7A72]">
+            <span>Delivery Success</span>
+            <Activity className="w-3.5 h-3.5 text-[#128C4A]" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-semibold tracking-tight text-[#171614] tabular-nums">
+              {analytics.totalAttempts > 0 ? `${analytics.deliverySuccessRate}%` : '—'}
+            </span>
+            <span className="text-[11px] text-[#7D7A72]">
+              {analytics.failedOut > 0 ? `${analytics.failedOut} failed` : 'healthy'}
             </span>
           </div>
           <p className="text-[10.5px] text-[#9A968C] mt-1">
-            Ready for 1-2-3 catalog
+            {analytics.deliveredOut} delivered · {analytics.leadConversionRate}% lead conv.
           </p>
-        </button>
+        </div>
 
         <button
           type="button"
@@ -514,27 +588,11 @@ export default function WorkspaceHome({
             <span className="text-[11px] text-[#7D7A72]">rows</span>
           </div>
           <p className={`text-[10.5px] mt-1 ${gs.connected ? 'text-[#128C4A]' : 'text-[#9A968C]'}`}>
-            {gs.connected ? 'Auto-sync active' : 'Click to link sheet'}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('ai')}
-          className="text-left rounded-2xl bg-white border border-[#EAE8E1] hover:border-[#CFCBC0] p-4 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[11.5px] text-[#7D7A72]">
-            <span>Quota &amp; Team</span>
-            <Bot className="w-3.5 h-3.5 text-[#171614]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl font-semibold tracking-tight text-[#171614] tabular-nums">
-              {isUnlimited ? '∞' : dailyLimit.toLocaleString()}
-            </span>
-            <span className="text-[11px] text-[#7D7A72]">/day</span>
-          </div>
-          <p className="text-[10.5px] text-[#9A968C] mt-1">
-            {team.length} team member{team.length === 1 ? '' : 's'}
+            {gs.connected
+              ? hasCatalogData
+                ? `Synced · ${inStockProducts.length} catalog`
+                : 'Auto-sync active'
+              : 'Click to link sheet'}
           </p>
         </button>
       </div>
@@ -838,8 +896,102 @@ export default function WorkspaceHome({
           )}
         </div>
 
-        {/* RIGHT COLUMN: LEAD BREAKDOWN DONUT + AUTOMATIONS + QUICK SETUP */}
+        {/* RIGHT COLUMN: CONVERSION FUNNEL + BUSINESS.md MODEL FILE + DONUT + AUTOMATIONS */}
         <div className="xl:col-span-5 space-y-5">
+          {/* Message Reply Conversion Funnel */}
+          <div className="rounded-2xl bg-white border border-[#EAE8E1] p-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-[#128C4A]" />
+                <h3 className="text-[14.5px] font-semibold tracking-tight text-[#171614]">
+                  Reply &amp; Conversion Funnel
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#EDF9F2] text-[#128C4A]">
+                {analytics.replyConversionRate}% reply rate
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {[
+                {
+                  label: 'Incoming Messages',
+                  value: analytics.inboundInRange,
+                  pct: analytics.inboundInRange > 0 ? 100 : 0,
+                  color: '#171614'
+                },
+                {
+                  label: 'Replies & Automations Sent',
+                  value: analytics.outboundInRange,
+                  pct: analytics.inboundInRange > 0 ? Math.min(100, Math.round((analytics.outboundInRange / analytics.inboundInRange) * 100)) : analytics.outboundInRange > 0 ? 100 : 0,
+                  color: '#128C4A'
+                },
+                {
+                  label: 'Opted-in Active Leads',
+                  value: analytics.optedInCount,
+                  pct: analytics.newLeadsCount > 0 ? Math.round((analytics.optedInCount / analytics.newLeadsCount) * 100) : 0,
+                  color: '#2563EB'
+                },
+                {
+                  label: 'Converted (Order / Paid / Booked)',
+                  value: analytics.convertedLeads,
+                  pct: analytics.leadConversionRate,
+                  color: '#7C3AED'
+                }
+              ].map((step) => (
+                <div key={step.label} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#55524B] font-medium">{step.label}</span>
+                    <span className="font-mono text-[11px] text-[#171614] font-semibold">
+                      {step.value} <span className="text-[#8E8B82] font-normal">({step.pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#F3F2EE] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${Math.max(step.value > 0 ? 6 : 0, step.pct)}%`, backgroundColor: step.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* BUSINESS.md Model File Quick Card */}
+          <div className="rounded-2xl bg-white border border-[#EAE8E1] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-7 h-7 rounded-lg bg-[#171614] text-[#25D366] flex items-center justify-center shrink-0">
+                  <FileText className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[13.5px] font-semibold text-[#171614] truncate">
+                    BUSINESS.md <span className="font-normal text-[#7D7A72]">· Model File</span>
+                  </h3>
+                  <p className="text-[11px] text-[#7D7A72] truncate">
+                    Feeds your business model into Wapp AI &amp; automations
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('ai', 'readme')}
+                className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] hover:bg-[#EDF9F2] border border-[#EAE8E1] hover:border-[#CBEFD9] text-xs font-semibold text-[#171614] hover:text-[#128C4A] shrink-0 cursor-pointer"
+              >
+                {businessReadme ? 'Edit' : 'Create'}
+              </button>
+            </div>
+            {businessReadme ? (
+              <pre className="p-3 rounded-xl bg-[#FAF9F6] border border-[#F0EFEA] text-[11px] font-mono text-[#55524B] whitespace-pre-wrap line-clamp-4 leading-relaxed">
+                {businessReadme}
+              </pre>
+            ) : (
+              <p className="text-[11.5px] text-[#7D7A72] bg-[#FAF9F6] border border-dashed border-[#DEDCD4] rounded-xl p-3">
+                Write your services, pricing, delivery rules &amp; policies in <code>BUSINESS.md</code> so Wapp AI knows your entire business model automatically.
+              </p>
+            )}
+          </div>
+
           {/* Lead Pipeline Donut Breakdown */}
           <div className="rounded-2xl bg-white border border-[#EAE8E1] p-5">
             <div className="flex items-center justify-between mb-4">

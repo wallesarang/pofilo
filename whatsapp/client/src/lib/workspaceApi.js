@@ -1013,3 +1013,28 @@ export async function uploadWorkspaceImage({ dataUrl, fileName = 'image.jpg', sy
     error: res.data?.error || 'Could not upload image.'
   };
 }
+
+// ---------------- BUSINESS README (MODEL FILE: BUSINESS.md) ----------------
+
+export async function fetchBusinessReadme() {
+  const res = await tryApiJson('/api/workspace/business-readme', { method: 'GET' });
+  if (res.ok && res.data?.success) {
+    return {
+      success: true,
+      content: res.data.content || '',
+      updatedAt: res.data.updatedAt || ''
+    };
+  }
+  return { success: false, content: '', updatedAt: '' };
+}
+
+export async function saveBusinessReadme(content) {
+  const res = await tryApiJson('/api/workspace/business-readme', {
+    method: 'PUT',
+    body: JSON.stringify({ content: String(content || '') })
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, updatedAt: res.data.updatedAt || '' };
+  }
+  return { success: false, error: res.data?.error || 'Could not save BUSINESS.md.' };
+}

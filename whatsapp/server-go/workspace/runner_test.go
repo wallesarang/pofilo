@@ -288,3 +288,25 @@ func TestSendFullCatalogNodeAndSelection(t *testing.T) {
 		t.Fatalf("expected product card + follow-up reply after selecting 2, got: %+v", acts2)
 	}
 }
+
+func TestBusinessReadmeModelFileAndRAG(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "readme_test_user"
+	sample := "# Business Model\nWe run a specialty coffee roastery delivering across Kochi in 2 hours. Minimum order ₹399."
+	updatedAt, err := mgr.SaveBusinessReadme(uid, sample)
+	if err != nil || updatedAt == "" {
+		t.Fatalf("SaveBusinessReadme failed: err=%v updatedAt=%q", err, updatedAt)
+	}
+	got, _, err := mgr.GetBusinessReadme(uid)
+	if err != nil || got != sample {
+		t.Fatalf("GetBusinessReadme mismatch: got=%q err=%v", got, err)
+	}
+	ov, err := mgr.GetOverview(uid)
+	if err != nil || ov.BusinessReadme != sample {
+		t.Fatalf("Overview missing BusinessReadme: %+v", ov)
+	}
+	hits := mgr.RetrieveRAGContext(uid, "coffee roastery kochi", 4)
+	if !strings.Contains(hits.PromptBlock, "specialty coffee roastery") {
+		t.Fatalf("expected BUSINESS.md content in RAG PromptBlock, got: %+v", hits)
+	}
+}

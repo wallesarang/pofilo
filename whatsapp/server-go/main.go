@@ -2367,17 +2367,73 @@ func main() {
 		writeJSON(w, 200, map[string]any{"success": true, "crm": crm})
 	}))
 
+	mux.HandleFunc("GET /api/workspace/business-readme", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		content, updatedAt, err := wsMgr.GetBusinessReadme(uid)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "content": content, "updatedAt": updatedAt})
+	}))
+
+	mux.HandleFunc("PUT /api/workspace/business-readme", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			Content string `json:"content"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		updatedAt, err := wsMgr.SaveBusinessReadme(uid, body.Content)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "updatedAt": updatedAt})
+	}))
+
 	mux.HandleFunc("POST /api/workspace/crm/products", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
 		var body workspace.Product
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
 			return
 		}
-		saved, err := wsMgr.SaveProduct(fmt.Sprint(c["id"]), body)
+		saved, err := wsMgr.SaveProduct(uid, body)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
 			return
 		}
+		// Auto-sync catalog product to Google Sheets ("Catalog" tab) when connected
+		go func(u string, prod workspace.Product) {
+			if conn, cErr := wsMgr.GetConnectors(u); cErr == nil && conn.GoogleSheet.Connected {
+				statusLabel := "In Stock"
+				if !prod.InStock {
+					statusLabel = "Out of Stock"
+				}
+				details := strings.TrimSpace(prod.Description)
+				if prod.ImageURL != "" {
+					if details != "" {
+						details += " | " + prod.ImageURL
+					} else {
+						details = prod.ImageURL
+					}
+				}
+				_ = wsMgr.PushRowToGoogleSheet(u, workspace.SheetRowPayload{
+					Type:      "automation",
+					Workflow:  "Product Catalog",
+					Customer:  prod.Name,
+					Phone:     prod.Price,
+					Field:     prod.Keyword,
+					Answer:    details,
+					ImageURL:  prod.ImageURL,
+					Status:    statusLabel,
+					TargetTab: "Catalog",
+				}, cfg.GoogleClientID, cfg.GoogleClientSecret)
+			}
+		}(uid, saved)
 		writeJSON(w, 200, map[string]any{"success": true, "product": saved})
 	}))
 

@@ -455,7 +455,7 @@ func (m *Manager) SaveAIConfig(rawUID string, upd AIConfigUpdate, serverKeys Ser
 	} else if trimmedKey := clipText(upd.APIKey, 240); trimmedKey != "" {
 		cur.APIKey = trimmedKey
 	}
-	cur.SystemPrompt = clipText(upd.SystemPrompt, 1500)
+	cur.SystemPrompt = clipText(upd.SystemPrompt, 4000)
 	if cur.SystemPrompt == "" {
 		cur.SystemPrompt = defaultAIConfig().SystemPrompt
 	}
@@ -657,6 +657,9 @@ func (m *Manager) GenerateAIReply(
 	var sys strings.Builder
 	sys.WriteString("Business: " + ov.Profile.BusinessName + " (" + ov.Profile.BusinessType + ").\n")
 	sys.WriteString(cfg.SystemPrompt + "\n")
+	if strings.TrimSpace(ov.BusinessReadme) != "" {
+		sys.WriteString("Business Model (BUSINESS.md):\n" + clipText(ov.BusinessReadme, 2400) + "\n")
+	}
 	if strings.TrimSpace(extraStepPrompt) != "" {
 		sys.WriteString("Workflow instruction: " + clipText(extraStepPrompt, 600) + "\n")
 	}
