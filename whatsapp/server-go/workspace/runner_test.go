@@ -310,3 +310,72 @@ func TestBusinessReadmeModelFileAndRAG(t *testing.T) {
 		t.Fatalf("expected BUSINESS.md content in RAG PromptBlock, got: %+v", hits)
 	}
 }
+
+func TestAIModelTierPricingAndBilling(t *testing.T) {
+	if got := ModelPriceINR("whape_lite", 0.10); got != 0.10 {
+		t.Fatalf("expected whape_lite=0.10, got %.2f", got)
+	}
+	if got := ModelPriceINR("whape_pro", 0.10); got != 0.25 {
+		t.Fatalf("expected whape_pro=0.25, got %.2f", got)
+	}
+	if got := ModelPriceINR("whape_max", 0.10); got != 0.35 {
+		t.Fatalf("expected whape_max=0.35, got %.2f", got)
+	}
+
+	mgr := NewManager(t.TempDir())
+	uid := "tier_bill_user"
+	configuredTrue := true
+	_, err := mgr.SaveAIConfig(uid, AIConfigUpdate{
+		Configured:  &configuredTrue,
+		Enabled:     true,
+		BillingMode: "managed",
+		Provider:    "whape_max",
+	}, ServerAIKeys{PricePerReplyINR: 0.10})
+	if err != nil {
+		t.Fatalf("SaveAIConfig failed: %v", err)
+	}
+	mgr.RecordAIBillCharge(uid, "whatsapp", "Whape Max: price?", ModelPriceINR("whape_max", 0.10))
+	led, err := mgr.GetAIBilling(uid, ServerAIKeys{PricePerReplyINR: 0.10})
+	if err != nil {
+		t.Fatalf("GetAIBilling failed: %v", err)
+	}
+	if led.PricePerReplyINR != 0.35 || led.TotalBillINR != 0.35 {
+		t.Fatalf("expected active rate=0.35 and total=0.35, got rate=%.2f total=%.2f", led.PricePerReplyINR, led.TotalBillINR)
+	}
+}
+
+func TestProDailyBusinessLearningAndReadmeUpdate(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "daily_learn_user"
+	_, _ = mgr.SaveBusinessReadme(uid, "# My Business\nWe sell custom cakes in Kochi.")
+	_, _, _ = mgr.AppendChatMessageWithJID(uid, "919900112233@s.whatsapp.net", "919900112233", "Riya", "in", "Do you deliver 1kg chocolate cake today?")
+
+	entry1, st1, err := mgr.RunDailyBusinessLearning(uid, ServerAIKeys{}, true)
+	if err != nil {
+		t.Fatalf("RunDailyBusinessLearning failed: %v", err)
+	}
+	if entry1.LeadsAnalyzed != 1 || entry1.Summary == "" || len(entry1.CloserTips) == 0 {
+		t.Fatalf("unexpected learning entry: %+v", entry1)
+	}
+	if st1.TotalRuns != 1 || len(st1.History) != 1 {
+		t.Fatalf("unexpected learning state: %+v", st1)
+	}
+
+	readme, _, _ := mgr.GetBusinessReadme(uid)
+	if !strings.Contains(readme, "# My Business") || !strings.Contains(readme, "Wapp AI Daily Learned Intelligence") {
+		t.Fatalf("expected BUSINESS.md to retain user content + daily learned block, got:\n%s", readme)
+	}
+
+	// Running again same day replaces today's snapshot cleanly without duplicating markers
+	_, st2, err := mgr.RunDailyBusinessLearning(uid, ServerAIKeys{}, true)
+	if err != nil {
+		t.Fatalf("second RunDailyBusinessLearning failed: %v", err)
+	}
+	if len(st2.History) != 1 {
+		t.Fatalf("expected 1 deduplicated daily history entry for same day, got %d", len(st2.History))
+	}
+	readme2, _, _ := mgr.GetBusinessReadme(uid)
+	if strings.Count(readme2, dailyLearnBlockStart) != 1 {
+		t.Fatalf("expected exactly 1 daily learning block in BUSINESS.md, got %d", strings.Count(readme2, dailyLearnBlockStart))
+	}
+}

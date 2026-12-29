@@ -30,7 +30,10 @@ import {
   saveWorkspaceAI,
   testWorkspaceAI,
   fetchBusinessReadme,
-  saveBusinessReadme
+  saveBusinessReadme,
+  fetchDailyLearning,
+  setDailyLearningEnabled,
+  runDailyLearningNow
 } from '../../lib/workspaceApi';
 import { buildBezierPath } from './N8nCanvas';
 
@@ -289,6 +292,8 @@ export default function AiSettingsView({
   const [selectedNode, setSelectedNode] = useState(() => (urlSubId === 'readme' ? 'readme' : 'agent'));
   const [businessReadme, setBusinessReadme] = useState(() => String(workspace?.businessReadme || ''));
   const [savingReadme, setSavingReadme] = useState(false);
+  const [dailyLearning, setDailyLearning] = useState({ enabled: true, history: [] });
+  const [runningLearn, setRunningLearn] = useState(false);
 
   useEffect(() => {
     if (urlSubId === 'readme') setSelectedNode('readme');
@@ -414,10 +419,11 @@ export default function AiSettingsView({
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchWorkspaceAI(), fetchBusinessReadme()]).then(([res, rm]) => {
+    Promise.all([fetchWorkspaceAI(), fetchBusinessReadme(), fetchDailyLearning()]).then(([res, rm, dl]) => {
       if (!active) return;
       if (res.success && res.ai) applyServerConfig(res.ai);
       if (rm.success) setBusinessReadme(rm.content || '');
+      if (dl.success && dl.learning) setDailyLearning(dl.learning);
       setLoading(false);
     });
     return () => {
@@ -524,6 +530,37 @@ export default function AiSettingsView({
     }
   };
 
+  const handleToggleDailyLearning = async () => {
+    const nextVal = !dailyLearning.enabled;
+    const res = await setDailyLearningEnabled(nextVal);
+    if (res.success && res.learning) {
+      setDailyLearning(res.learning);
+      if (showToast) showToast(`Daily Auto-Learning ${nextVal ? 'enabled' : 'paused'}`);
+    } else if (showToast) {
+      showToast(res.error || 'Pro plan required');
+    }
+  };
+
+  const handleRunDailyLearning = async () => {
+    if (runningLearn) return;
+    setRunningLearn(true);
+    const res = await runDailyLearningNow();
+    setRunningLearn(false);
+    if (res.success) {
+      if (res.learning) setDailyLearning(res.learning);
+      if (typeof res.businessReadme === 'string' && res.businessReadme) {
+        setBusinessReadme(res.businessReadme);
+      }
+      if (showToast) {
+        showToast(
+          `Learned from ${res.entry?.leadsAnalyzed || 0} lead(s) & updated BUSINESS.md`
+        );
+      }
+    } else if (showToast) {
+      showToast(res.error || 'Could not run daily learning');
+    }
+  };
+
   const handleDownloadReadme = () => {
     const content = businessReadme.trim() || STARTER_BUSINESS_README;
     const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
@@ -557,7 +594,7 @@ export default function AiSettingsView({
         {
           role: 'bot',
           text: res.result.reply,
-          meta: `${res.result.model || activeModelObj.name} · ${res.result.durationMs || 0}ms${res.result.handover ? ' · Handover' : ''}`
+          meta: `${res.result.model || activeModelObj.name}${res.result.chargeINR > 0 ? ` · ₹${Number(res.result.chargeINR).toFixed(2)}` : ''} · ${res.result.durationMs || 0}ms${res.result.handover ? ' · Handover' : ''}`
         }
       ]);
     } else {
@@ -890,12 +927,23 @@ export default function AiSettingsView({
                       <FileText className="w-3.5 h-3.5" />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Model File</div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] font-mono uppercase text-[#9A968C]">Model File</span>
+                        {dailyLearning.enabled && (
+                          <span className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-[#EDF9F2] text-[#128C4A]">
+                            AUTO
+                          </span>
+                        )}
+                      </div>
                       <div className="text-xs font-semibold text-[#171614] truncate">BUSINESS.md</div>
                     </div>
                   </div>
                   <div className="mt-1.5 text-[10.5px] text-[#7D7A72] truncate">
-                    {businessReadme.trim() ? `${businessReadme.trim().length} chars loaded` : 'Click to write model'}
+                    {dailyLearning.lastRunDate
+                      ? `Learned ${dailyLearning.lastRunDate}`
+                      : businessReadme.trim()
+                        ? `${businessReadme.trim().length} chars loaded`
+                        : 'Auto-learns daily'}
                   </div>
                 </div>
 
@@ -1190,12 +1238,79 @@ export default function AiSettingsView({
                 </>
               )}
 
-              {/* INSPECTOR: BUSINESS.md MODEL FILE */}
+              {/* INSPECTOR: BUSINESS.md MODEL FILE + PRO DAILY SELF-LEARNING */}
               {selectedNode === 'readme' && (
                 <>
+                  {/* Pro Daily Auto-Learning Controls */}
+                  <div className="p-3 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-[#128C4A]" />
+                          <span className="text-xs font-semibold text-[#171614]">Daily Auto-Learning</span>
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#171614] text-[#25D366]">
+                            PRO
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-[#55524B] mt-0.5 leading-snug">
+                          Summarizes lead chats daily, fixes weak replies &amp; updates BUSINESS.md for higher closing.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(dailyLearning.enabled)}
+                        onClick={handleToggleDailyLearning}
+                        className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
+                          dailyLearning.enabled ? 'bg-[#128C4A]' : 'bg-[#CFCBC0]'
+                        }`}
+                      >
+                        <span
+                          className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                            dailyLearning.enabled ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#CBEFD9]/70">
+                      <span className="text-[10.5px] font-mono text-[#0F6E39]">
+                        {dailyLearning.lastRunDate
+                          ? `Last learned: ${dailyLearning.lastRunDate} (${dailyLearning.totalRuns || 1}x)`
+                          : 'Runs automatically on new leads'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={runningLearn}
+                        onClick={handleRunDailyLearning}
+                        className="px-2.5 py-1 rounded-lg bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {runningLearn ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-[#25D366]" />}
+                        <span>{runningLearn ? 'Learning...' : 'Learn Now'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Latest Daily Learned Insights */}
+                  {Array.isArray(dailyLearning.history) && dailyLearning.history.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] space-y-1.5 max-h-[120px] overflow-y-auto">
+                      <div className="text-[10px] font-mono uppercase text-[#8E8B82]">
+                        Latest Daily Learning ({dailyLearning.history[0].date})
+                      </div>
+                      <p className="text-[11px] text-[#171614] leading-snug">
+                        {dailyLearning.history[0].summary}
+                      </p>
+                      {dailyLearning.history[0].closerTips?.[0] && (
+                        <p className="text-[10.5px] text-[#128C4A] leading-snug">
+                          Closer tip: {dailyLearning.history[0].closerTips[0]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-[#66635B]">
-                      Your single business model file fed into Wapp AI &amp; RAG
+                      Model file (fed into Wapp AI &amp; RAG)
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -1217,7 +1332,7 @@ export default function AiSettingsView({
                   </div>
 
                   <textarea
-                    rows={10}
+                    rows={8}
                     value={businessReadme}
                     onChange={(e) => setBusinessReadme(e.target.value)}
                     placeholder="# BUSINESS.md&#10;Write your business overview, services, prices, policies, timings & brand tone..."

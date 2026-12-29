@@ -64,20 +64,25 @@ func roundINR(v float64) float64 {
 }
 
 func (m *Manager) GetAIBilling(rawUID string, serverKeys ServerAIKeys) (AIBillingLedger, error) {
-	price := serverKeys.EffectivePrice()
-	if price <= 0 {
-		price = DefaultAIPricePerReplyINR
+	basePrice := serverKeys.EffectivePrice()
+	if basePrice <= 0 {
+		basePrice = DefaultAIPricePerReplyINR
 	}
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
-		return defaultAIBillingLedger(price), err
+		return defaultAIBillingLedger(basePrice), err
 	}
 	l := m.userLock(uid)
 	l.RLock()
-	led := readJSONFile(filepath.Join(dir, "ai_billing.json"), defaultAIBillingLedger(price))
+	led := readJSONFile(filepath.Join(dir, "ai_billing.json"), defaultAIBillingLedger(basePrice))
+	aiCfg := readJSONFile(filepath.Join(dir, "ai.json"), defaultAIConfig())
 	l.RUnlock()
 
-	led.PricePerReplyINR = price
+	activePrice := basePrice
+	if aiCfg.BillingMode != "byok" {
+		activePrice = ModelPriceINR(aiCfg.Provider, basePrice)
+	}
+	led.PricePerReplyINR = activePrice
 	today := time.Now().UTC().Format("2006-01-02")
 	if led.UsageDate != today {
 		led.UsageDate = today

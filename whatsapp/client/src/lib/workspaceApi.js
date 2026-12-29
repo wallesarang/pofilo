@@ -1038,3 +1038,40 @@ export async function saveBusinessReadme(content) {
   }
   return { success: false, error: res.data?.error || 'Could not save BUSINESS.md.' };
 }
+
+// ---------------- PRO-ONLY DAILY AI SELF-LEARNING ----------------
+
+export async function fetchDailyLearning() {
+  const res = await tryApiJson('/api/workspace/ai/learning', { method: 'GET' });
+  if (res.ok && res.data?.success) {
+    return { success: true, isPro: Boolean(res.data.isPro), learning: res.data.learning };
+  }
+  return { success: false, learning: null };
+}
+
+export async function setDailyLearningEnabled(enabled) {
+  const res = await tryApiJson('/api/workspace/ai/learning', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: Boolean(enabled) })
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, learning: res.data.learning };
+  }
+  return { success: false, error: res.data?.error || 'Pro plan required.' };
+}
+
+export async function runDailyLearningNow() {
+  const res = await tryApiJson('/api/workspace/ai/learning/run', {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  if (res.ok && res.data?.success) {
+    return {
+      success: true,
+      entry: res.data.entry,
+      learning: res.data.learning,
+      businessReadme: res.data.businessReadme || ''
+    };
+  }
+  return { success: false, error: res.data?.error || 'Could not run daily AI learning.' };
+}

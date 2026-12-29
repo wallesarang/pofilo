@@ -823,16 +823,17 @@ func (m *Manager) GenerateAIReply(
 			apiKey := keys[keyIdx]
 			reply, status, callErr := callOpenAICompatible(att.backend, att.model, apiKey, messages)
 			if callErr == nil {
+				tierCharge := ModelPriceINR(selectedTier, serverKeys.EffectivePrice())
 				if countUsage {
 					m.incrementAIUsage(rawUID, true)
-					m.RecordAIBillCharge(rawUID, "whatsapp", clipText(customerMsg, 60), serverKeys.EffectivePrice())
+					m.RecordAIBillCharge(rawUID, "whatsapp", tierDisplayName(selectedTier)+": "+clipText(customerMsg, 55), tierCharge)
 				}
 				return AIResult{
 					Reply:       reply,
 					Provider:    tierDisplayName(selectedTier),
 					Model:       tierDisplayName(selectedTier),
 					BillingMode: "managed",
-					ChargeINR:   serverKeys.EffectivePrice(),
+					ChargeINR:   tierCharge,
 					DurationMs:  time.Since(started).Milliseconds(),
 					Failover:    idxAttempt > 0,
 				}, nil

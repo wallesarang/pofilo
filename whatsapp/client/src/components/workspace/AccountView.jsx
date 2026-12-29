@@ -132,7 +132,8 @@ export default function AccountView({
   const monthlyPrice = normalizedPlan === 'pro' ? '₹299/mo' : (normalizedPlan === 'basic' || normalizedPlan === 'starter_pro') ? '₹99/mo' : '₹0/mo';
   const totalBillINR = Number(aiBilling?.totalBillINR || 0);
   const totalAIReplies = Number(aiBilling?.totalReplies || 0);
-  const aiEntries = aiBilling?.entries || [];
+  const activeAIRateINR = Number(aiBilling?.pricePerReplyINR || aiBilling?.rateINR || 0.1);
+  const aiEntries = aiBilling?.recent || aiBilling?.entries || [];
 
   if (loading) {
     return (
@@ -278,7 +279,7 @@ export default function AccountView({
                 </div>
               </div>
               <span className="text-[11px] font-mono text-[#128C4A] bg-[#EDF9F2] border border-[#CBEFD9] px-2 py-0.5 rounded-full">
-                ₹{Number(aiBilling?.rateINR || 0.1).toFixed(2)}/msg
+                ₹{activeAIRateINR.toFixed(2)}/msg
               </span>
             </div>
 

@@ -557,6 +557,11 @@ func main() {
 		}
 		isProPlan := strings.EqualFold(preStats.Profile.Plan, "pro")
 
+		// Pro-only Daily Business Self-Learning: summarizes lead chats once/day & updates BUSINESS.md
+		if isProPlan {
+			wsMgr.MaybeTriggerDailyLearning(userID, serverAIKeys)
+		}
+
 		// If no rule matched, check if Pro user enabled Fallback AI (skipping contacts in Human Handover)
 		if len(actions) == 0 && isProPlan {
 			aiCfg, aiErr := wsMgr.GetAIConfig(userID)
@@ -2858,6 +2863,74 @@ func main() {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"success": true, "billing": ledger})
+	}))
+
+	// Pro-only Daily AI Business Learning & Lead Chat Summarizer (auto-updates BUSINESS.md)
+	mux.HandleFunc("GET /api/workspace/ai/learning", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		stats, _ := database.GetUserStats(uid, true)
+		isProUser := stats != nil && strings.EqualFold(stats.Profile.Plan, "pro")
+		st, err := wsMgr.GetDailyLearning(uid)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not load daily learning."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "isPro": isProUser, "learning": st})
+	}))
+
+	mux.HandleFunc("PUT /api/workspace/ai/learning", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		stats, sErr := database.GetUserStats(uid, true)
+		if sErr != nil || stats == nil || !strings.EqualFold(stats.Profile.Plan, "pro") {
+			writeJSON(w, 403, map[string]any{
+				"success": false,
+				"code":    "PRO_REQUIRED",
+				"error":   "Daily AI Self-Learning is available exclusively on the Pro plan (₹299/mo).",
+			})
+			return
+		}
+		var body struct {
+			Enabled bool `json:"enabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		st, err := wsMgr.SetDailyLearningEnabled(uid, body.Enabled)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "learning": st})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/ai/learning/run", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		if !allowRate("learn:"+uid, 12, 10*time.Minute) {
+			writeJSON(w, 429, map[string]any{"success": false, "error": "Too many learning runs. Please wait a few minutes."})
+			return
+		}
+		stats, sErr := database.GetUserStats(uid, true)
+		if sErr != nil || stats == nil || !strings.EqualFold(stats.Profile.Plan, "pro") {
+			writeJSON(w, 403, map[string]any{
+				"success": false,
+				"code":    "PRO_REQUIRED",
+				"error":   "Daily AI Self-Learning is available exclusively on the Pro plan (₹299/mo).",
+			})
+			return
+		}
+		entry, st, err := wsMgr.RunDailyBusinessLearning(uid, serverAIKeys, true)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		readme, _, _ := wsMgr.GetBusinessReadme(uid)
+		writeJSON(w, 200, map[string]any{
+			"success":        true,
+			"entry":          entry,
+			"learning":       st,
+			"businessReadme": readme,
+		})
 	}))
 
 	// 1 MB Persistent AI Builder Memory (remembers what the user built across chat sessions)
