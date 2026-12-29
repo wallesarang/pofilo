@@ -517,9 +517,9 @@ func main() {
 			return
 		}
 		if isNew {
-			// Optionally sync brand-new leads to connected Google Sheet in background
+			// Sync brand-new leads to connected Google Sheet automatically in background
 			go func(u, p, pn, txt string) {
-				if connCfg, cErr := wsMgr.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected && connCfg.GoogleSheet.SyncNewLeads {
+				if connCfg, cErr := wsMgr.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected {
 					cName := strings.TrimSpace(pn)
 					if cName == "" || cName == "." {
 						cName = p
@@ -606,10 +606,7 @@ func main() {
 					if cErr != nil {
 						return
 					}
-					shouldSheet := connCfg.GoogleSheet.Connected &&
-						((r.Type == "booking" && connCfg.GoogleSheet.SyncBookings) ||
-							(r.Type == "question" && connCfg.GoogleSheet.SyncQuestions))
-					if shouldSheet {
+					if connCfg.GoogleSheet.Connected {
 						if sErr := wsMgr.PushRowToGoogleSheet(u, r, cfg.GoogleClientID, cfg.GoogleClientSecret); sErr != nil {
 							log.Printf("[WS %s] Google Sheet sync failed: %v", u, sErr)
 						}
@@ -2389,6 +2386,14 @@ try {
 		if err != nil {
 			renderCallback(false, "", err.Error())
 			return
+		}
+		// Automatically create & organize the Google Sheet database immediately upon connecting!
+		if saved.GoogleSheet.SpreadsheetID == "" {
+			if createdCfg, createErr := wsMgr.CreateOrganizedGoogleSheet(uid, "", cfg.GoogleClientID, cfg.GoogleClientSecret); createErr == nil {
+				saved = createdCfg
+			} else {
+				log.Printf("[Google OAuth %s] Auto-create sheet failed (user can retry in Connectors): %v", uid, createErr)
+			}
 		}
 		renderCallback(true, saved.GoogleSheet.GoogleEmail, "")
 	})

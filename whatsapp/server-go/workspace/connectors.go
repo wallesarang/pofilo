@@ -65,12 +65,13 @@ func (c ConnectorsConfig) Safe() ConnectorsConfig {
 
 type SheetRowPayload struct {
 	Timestamp string `json:"timestamp"`
-	Type      string `json:"type"` // "booking" | "question" | "lead" | "test"
+	Type      string `json:"type"` // "booking" | "question" | "lead" | "automation" | "media" | "test"
 	Workflow  string `json:"workflow"`
 	Customer  string `json:"customer"`
 	Phone     string `json:"phone"`
 	Field     string `json:"field"`
 	Answer    string `json:"answer"`
+	ImageURL  string `json:"imageUrl,omitempty"`
 	Status    string `json:"status"`
 }
 
@@ -486,6 +487,16 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 					},
 				},
 			},
+			{
+				"properties": map[string]any{
+					"sheetId":  4,
+					"title":    "Automations & Media",
+					"tabColor": map[string]any{"red": 0.49, "green": 0.23, "blue": 0.93},
+					"gridProperties": map[string]any{
+						"frozenRowCount": 1,
+					},
+				},
+			},
 		},
 	}
 
@@ -524,16 +535,17 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 		"valueInputOption": "USER_ENTERED",
 		"data": []map[string]any{
 			{
-				"range": "Summary!A1:C9",
+				"range": "Summary!A1:C10",
 				"values": [][]any{
-					{title, "Whape Live WhatsApp Tracker", ""},
+					{title, "Whape Google Sheets Database", ""},
 					{"Created", createdDate, ""},
 					{"", "", ""},
 					{"Section", "Total Records", "Tab"},
 					{"Bookings & Appointments", "=COUNTA(Bookings!A2:A)", "Bookings"},
 					{"Customer Answers", "=COUNTA('Customer Answers'!A2:A)", "Customer Answers"},
 					{"WhatsApp Leads", "=COUNTA(Leads!A2:A)", "Leads"},
-					{"Total Synced", "=SUM(B5:B7)", "All Tabs"},
+					{"Automations & Client Media", "=COUNTA('Automations & Media'!A2:A)", "Automations & Media"},
+					{"Total Records", "=SUM(B5:B8)", "All Tabs"},
 				},
 			},
 			{
@@ -552,6 +564,12 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 				"range": "Leads!A1:G1",
 				"values": [][]any{
 					{"Timestamp", "Customer", "Phone", "Tag", "Message", "Source", "Status"},
+				},
+			},
+			{
+				"range": "'Automations & Media'!A1:I1",
+				"values": [][]any{
+					{"Timestamp", "Customer", "Phone", "Automation", "Field / Item", "Value / Details", "Image / Media URL", "Image Preview", "Status"},
 				},
 			},
 		},
@@ -675,13 +693,13 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 					"fields": "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
 				},
 			},
-			// Summary Total row (row 8 bold soft fill)
+			// Summary Total row (row 9 bold soft fill)
 			{
 				"repeatCell": map[string]any{
 					"range": map[string]any{
 						"sheetId":          0,
-						"startRowIndex":    7,
-						"endRowIndex":      8,
+						"startRowIndex":    8,
+						"endRowIndex":      9,
 						"startColumnIndex": 0,
 						"endColumnIndex":   3,
 					},
@@ -695,9 +713,9 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 				},
 			},
 			rowHeightReq(0),
-			colWidthReq(0, 0, 1, 230),
+			colWidthReq(0, 0, 1, 240),
 			colWidthReq(0, 1, 2, 180),
-			colWidthReq(0, 2, 3, 180),
+			colWidthReq(0, 2, 3, 200),
 
 			// Bookings tab styling
 			styleHeaderReq(1),
@@ -722,6 +740,38 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 			colWidthReq(3, 1, 4, 150),
 			colWidthReq(3, 4, 5, 280),
 			colWidthReq(3, 5, 7, 130),
+
+			// Automations & Media tab styling (9 columns including Image URL + Preview)
+			{
+				"repeatCell": map[string]any{
+					"range": map[string]any{
+						"sheetId":          4,
+						"startRowIndex":    0,
+						"endRowIndex":      1,
+						"startColumnIndex": 0,
+						"endColumnIndex":   9,
+					},
+					"cell": map[string]any{
+						"userEnteredFormat": map[string]any{
+							"backgroundColor":   headerBg,
+							"verticalAlignment": "MIDDLE",
+							"textFormat": map[string]any{
+								"foregroundColor": whiteText,
+								"bold":            true,
+								"fontSize":        10,
+							},
+						},
+					},
+					"fields": "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
+				},
+			},
+			rowHeightReq(4),
+			colWidthReq(4, 0, 1, 165),
+			colWidthReq(4, 1, 4, 150),
+			colWidthReq(4, 4, 6, 220),
+			colWidthReq(4, 6, 7, 230),
+			colWidthReq(4, 7, 8, 120),
+			colWidthReq(4, 8, 9, 120),
 		},
 	}
 	fb, _ := json.Marshal(formatBody)
@@ -804,7 +854,11 @@ func (m *Manager) appendViaGoogleAPI(rawUID, spreadsheetID string, row SheetRowP
 
 	var targetRange string
 	var values []any
-	switch strings.ToLower(row.Type) {
+	rowType := strings.ToLower(strings.TrimSpace(row.Type))
+	if row.ImageURL != "" && (rowType == "" || rowType == "automation" || rowType == "media" || rowType == "image" || rowType == "order" || rowType == "ticket") {
+		rowType = "automation"
+	}
+	switch rowType {
 	case "question":
 		targetRange = "'Customer Answers'!A:G"
 		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
@@ -819,6 +873,14 @@ func (m *Manager) appendViaGoogleAPI(rawUID, spreadsheetID string, row SheetRowP
 			src = "WhatsApp"
 		}
 		values = []any{row.Timestamp, row.Customer, row.Phone, tag, row.Answer, src, row.Status}
+	case "automation", "order", "ticket", "media", "image":
+		targetRange = "'Automations & Media'!A:I"
+		imgFormula := ""
+		if u := strings.TrimSpace(row.ImageURL); strings.HasPrefix(strings.ToLower(u), "https://") || strings.HasPrefix(strings.ToLower(u), "http://") {
+			safeURL := strings.ReplaceAll(u, `"`, "")
+			imgFormula = fmt.Sprintf(`=IMAGE("%s")`, safeURL)
+		}
+		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.ImageURL, imgFormula, row.Status}
 	default: // "booking", "test"
 		targetRange = "Bookings!A:G"
 		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
