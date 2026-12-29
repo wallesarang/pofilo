@@ -34,14 +34,15 @@ type FlowSession struct {
 
 // ExecutionAction describes outbound side effects produced by running workflow steps.
 type ExecutionAction struct {
-	Type           string                // "reply" | "notify_team" | "ai_reply" | "sheet_sync" | "webhook"
-	Target         string                // phone or chatJID (empty = reply to current customer)
+	Type           string                  // "reply" | "notify_team" | "ai_reply" | "sheet_sync" | "webhook" | "razorpay_link"
+	Target         string                  // phone or chatJID (empty = reply to current customer)
 	Text           string
-	MetaPayload    *MetaCloudSendPayload // optional native Meta Cloud interactive message (buttons/list/cta/template)
-	AIPrompt       string                // custom prompt for "ai_reply" step
-	SheetRow       *SheetRowPayload      // row to append to connected Google Sheet
-	WebhookURL     string                // external HTTP webhook URL for "webhook" step
-	WebhookPayload map[string]any        // JSON body for "webhook" step
+	MetaPayload    *MetaCloudSendPayload   // optional native Meta Cloud interactive message (buttons/list/cta/template)
+	AIPrompt       string                  // custom prompt for "ai_reply" step
+	SheetRow       *SheetRowPayload        // row to append to connected Google Sheet
+	WebhookURL     string                  // external HTTP webhook URL for "webhook" step
+	WebhookPayload map[string]any          // JSON body for "webhook" step
+	PaymentReq     *MerchantPaymentLinkReq // live Razorpay auto-pay link creation request
 	DelaySec       int
 	SourceName     string
 }
@@ -388,10 +389,63 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 				}
 			}
 
+		case "pay_razorpay":
+			amountRaw := interpolateVars(cfgStr(cfg, "amount"), pushName, phone, lastAnswer, collected)
+			if strings.TrimSpace(amountRaw) == "" {
+				amountRaw = "499"
+			}
+			descRaw := interpolateVars(cfgStr(cfg, "description"), pushName, phone, lastAnswer, collected)
+			if strings.TrimSpace(descRaw) == "" {
+				descRaw = auto.Name
+			}
+			promptRaw := interpolateVars(cfgStr(cfg, "text"), pushName, phone, lastAnswer, collected)
+			confirmRaw := interpolateVars(cfgStr(cfg, "confirmMessage"), pushName, phone, lastAnswer, collected)
+			sheetTab := cfgStr(cfg, "sheetTab")
+			fallbackURL := safeHTTPURL(cfgStr(cfg, "url"))
+			actions = append(actions, ExecutionAction{
+				Type:       "razorpay_link",
+				Text:       fallbackURL,
+				DelaySec:   *pendingDelay,
+				SourceName: auto.Name,
+				PaymentReq: &MerchantPaymentLinkReq{
+					AmountRaw:      amountRaw,
+					Description:    descRaw,
+					CustomerName:   pushName,
+					Phone:          phone,
+					ChatJID:        chatKey,
+					WorkflowName:   auto.Name,
+					PromptMessage:  promptRaw,
+					ConfirmMessage: confirmRaw,
+					SheetTab:       sheetTab,
+				},
+			})
+			*pendingDelay = 0
+
 		case "payment":
-			amount := cfgStr(cfg, "amount")
+			amount := interpolateVars(cfgStr(cfg, "amount"), pushName, phone, lastAnswer, collected)
 			upi := cfgStr(cfg, "upiId")
 			note := cfgStr(cfg, "note")
+			if strings.EqualFold(cfgStr(cfg, "provider"), "razorpay") {
+				actions = append(actions, ExecutionAction{
+					Type:       "razorpay_link",
+					Text:       safeHTTPURL(upi),
+					DelaySec:   *pendingDelay,
+					SourceName: auto.Name,
+					PaymentReq: &MerchantPaymentLinkReq{
+						AmountRaw:      amount,
+						Description:    auto.Name,
+						CustomerName:   pushName,
+						Phone:          phone,
+						ChatJID:        chatKey,
+						WorkflowName:   auto.Name,
+						PromptMessage:  interpolateVars(note, pushName, phone, lastAnswer, collected),
+						ConfirmMessage: interpolateVars(cfgStr(cfg, "confirmMessage"), pushName, phone, lastAnswer, collected),
+						SheetTab:       cfgStr(cfg, "sheetTab"),
+					},
+				})
+				*pendingDelay = 0
+				break
+			}
 			var lines []string
 			header := "*Payment Request*"
 			if amount != "" {

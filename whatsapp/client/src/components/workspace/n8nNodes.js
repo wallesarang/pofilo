@@ -740,9 +740,15 @@ const CORE_NODES = [
     icon: CreditCard,
     defaultConfig: { amount: '₹499', upiId: '', note: 'Share a payment screenshot once done to confirm immediately.' }
   }),
-  defNode('pay_razorpay', 'Razorpay Payment Link', 'payments', 'Send Razorpay checkout URL for cards & UPI', 'pro', {
-    defaultConfig: { text: 'Complete your payment securely via Razorpay:', url: 'https://rzp.io/' },
-    fields: ['text', 'url']
+  defNode('pay_razorpay', 'Razorpay Auto-Pay Link', 'payments', 'Auto-create Razorpay payment link + instant WhatsApp order confirm (no screenshot needed)', 'free', {
+    defaultConfig: {
+      amount: '499',
+      description: 'Order Payment',
+      text: 'Complete your payment securely using the link below:',
+      confirmMessage: 'Payment Received! ✅\n\n*Order ID:* {{order_id}}\n*Amount Paid:* ₹{{amount}}\n*Business:* {{business_name}}\n*Payment ID:* {{payment_id}}\n\nThank you! Your order is confirmed — no screenshot needed.',
+      sheetTab: ''
+    },
+    fields: ['amount', 'description', 'text', 'confirmMessage', 'sheetTab']
   }),
   defNode('pay_stripe', 'Stripe Checkout Link', 'payments', 'Send international Stripe payment link', 'pro', {
     defaultConfig: { text: 'Pay securely with Card / Apple Pay via Stripe:', url: 'https://buy.stripe.com/' },

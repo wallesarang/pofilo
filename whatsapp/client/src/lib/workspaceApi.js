@@ -958,3 +958,35 @@ export async function sendMetaCloudTest(payload) {
   }
   return { success: false, error: res.data?.error || 'Meta Cloud test send failed.' };
 }
+
+// ---------------- MERCHANT RAZORPAY AUTOMATION PAYMENTS ----------------
+
+export async function fetchMerchantRazorpay() {
+  const res = await tryApiJson('/api/workspace/payments/razorpay');
+  if (res.ok && res.data?.success) {
+    return { success: true, razorpay: res.data.razorpay, orders: res.data.orders || [] };
+  }
+  return { success: false, razorpay: null, orders: [], error: res.data?.error || 'Could not load Razorpay credentials.' };
+}
+
+export async function connectMerchantRazorpay(payload) {
+  const res = await tryApiJson('/api/workspace/payments/razorpay/connect', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, razorpay: res.data.razorpay };
+  }
+  return { success: false, error: res.data?.error || 'Could not verify Razorpay credentials.' };
+}
+
+export async function disconnectMerchantRazorpay() {
+  const res = await tryApiJson('/api/workspace/payments/razorpay/disconnect', {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, razorpay: res.data.razorpay };
+  }
+  return { success: false, error: res.data?.error || 'Could not disconnect Razorpay.' };
+}

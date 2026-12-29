@@ -30,6 +30,7 @@ import {
 import N8nCanvas from './N8nCanvas';
 import N8nNodePickerModal from './N8nNodePickerModal';
 import TemplatesGalleryModal from './TemplatesGalleryModal';
+import RazorpayNodeInspector from './RazorpayNodeInspector';
 import { ALL_TEMPLATES, buildTemplateDraft } from './n8nTemplates';
 import {
   BLOCK_LIBRARY,
@@ -858,6 +859,13 @@ export default function AutomationsView({
           const isOpen = hr >= (Number(c.openHour) || 9) && hr < (Number(c.closeHour) || 20);
           newBotBubbles.push({ text: `🕒 Hours check (${hr}:00): ${isOpen ? 'Open' : 'Closed'}`, meta: true });
           queue.push(...findOutEdges(node.id, isOpen ? 'true' : 'false'));
+        } else if (node.type === 'pay_razorpay') {
+          const amt = fmt(c.amount || '499');
+          const desc = fmt(c.description || activeDraft?.name || 'Order Payment');
+          newBotBubbles.push({
+            text: `${fmt(c.text || 'Complete your payment securely:')}\n\n*Order ID:* WHP-DEMO01\n*Amount:* ₹${amt.replace(/^₹/, '')}\n*Item:* ${desc}\n*Pay Link:* https://rzp.io/i/live-auto-link\n\n_No screenshot needed — auto-confirms when paid._`
+          });
+          queue.push(...findOutEdges(node.id, 'out'));
         } else if (node.type === 'payment') {
           newBotBubbles.push({ text: `💳 Payment Request: ${c.amount || ''}\nUPI / Link: ${c.upiId || 'shop@upi'}\n${fmt(c.note)}`.trim() });
           queue.push(...findOutEdges(node.id, 'out'));
@@ -2212,6 +2220,16 @@ export default function AutomationsView({
                       </div>
                     )}
 
+                    {/* RAZORPAY AUTO-PAY LINK (PER-NODE CREDENTIALS + ZERO-SCREENSHOT WEBHOOK) */}
+                    {selectedStep.type === 'pay_razorpay' && (
+                      <RazorpayNodeInspector
+                        config={selectedStep.config}
+                        onChange={(patch) => updateStepConfig(selectedStep.id, patch)}
+                        businessName={workspace?.profile?.businessName || ''}
+                        showToast={showToast}
+                      />
+                    )}
+
                     {/* PAYMENT / UPI */}
                     {selectedStep.type === 'payment' && (
                       <div className="space-y-3">
@@ -2520,7 +2538,7 @@ export default function AutomationsView({
                       'list_menu', 'meta_buttons', 'meta_cta', 'meta_template', 'reply', 'media', 'link_card',
                       'location', 'contact_card', 'create_ticket', 'handover', 'order_confirm', 'coupon',
                       'hours_check', 'save_sheet', 'webhook', 'feedback', 'jump_menu', 'ai_reply', 'ai_extract',
-                      'question', 'condition', 'payment', 'product', 'delay', 'tag', 'notify_team'
+                      'question', 'condition', 'payment', 'pay_razorpay', 'product', 'delay', 'tag', 'notify_team'
                     ].includes(selectedStep.type) && (() => {
                       const def = BLOCK_MAP[selectedStep.type];
                       const fields = def?.fields || Object.keys(selectedStep.config || {});

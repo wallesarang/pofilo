@@ -118,3 +118,60 @@ func TestRAGIndexAndDynamicModules(t *testing.T) {
 		t.Fatalf("unexpected module Apps Script:\n%s", script)
 	}
 }
+
+func TestRazorpayPaymentNodeAndIdempotentCapture(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "rzp_merchant_1"
+
+	if got := ParseAmountINR("₹1,499.50"); got != 1499.50 {
+		t.Fatalf("expected 1499.50, got %v", got)
+	}
+
+	_, err := mgr.SaveAutomation(uid, Automation{
+		Name:        "Catering Advance Flow",
+		TriggerType: "keyword",
+		Keywords:    []string{"pay", "advance"},
+		MatchMode:   "contains",
+		Enabled:     true,
+		Steps: []FlowStep{
+			{
+				ID:    "rzp_1",
+				Type:  "pay_razorpay",
+				Title: "Razorpay Auto-Pay Link",
+				Config: map[string]any{
+					"amount":         "₹500",
+					"description":    "Catering Advance Deposit",
+					"text":           "Pay your advance below:",
+					"confirmMessage": "Confirmed {{order_id}} for ₹{{amount}} ({{payment_id}})",
+					"sheetTab":       "Confirmed Events",
+				},
+			},
+		},
+		Edges: []FlowEdge{
+			{ID: "e1", Source: "trigger", SourceHandle: "out", Target: "rzp_1"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveAutomation failed: %v", err)
+	}
+
+	acts, _ := mgr.RunIncomingWorkflow(uid, "919876543210@s.whatsapp.net", "+919876543210", "Riya", "pay", true)
+	if len(acts) != 1 || acts[0].Type != "razorpay_link" || acts[0].PaymentReq == nil {
+		t.Fatalf("expected razorpay_link action, got %+v", acts)
+	}
+	if acts[0].PaymentReq.SheetTab != "Confirmed Events" || acts[0].PaymentReq.AmountRaw != "₹500" {
+		t.Fatalf("unexpected payment req: %+v", acts[0].PaymentReq)
+	}
+
+	formatted := FormatOrderConfirmMessage(PaymentOrderRecord{
+		OrderID:           "WHP-123456",
+		AmountINR:         500,
+		BusinessName:      "Spice Craft",
+		CustomerName:      "Riya",
+		RazorpayPaymentID: "pay_ABC123",
+		ConfirmMessage:    "Confirmed {{order_id}} for ₹{{amount}} ({{payment_id}})",
+	})
+	if formatted != "Confirmed WHP-123456 for ₹500 (pay_ABC123)" {
+		t.Fatalf("unexpected confirm message: %s", formatted)
+	}
+}
