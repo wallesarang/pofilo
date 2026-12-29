@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Check,
   Send,
@@ -10,15 +10,17 @@ import {
   ShieldAlert,
   Sparkles,
   Crown,
-  Lock,
   ListOrdered,
   RotateCcw,
   Key,
   Plus,
   Search,
   Package,
-  Layers,
-  Sliders,
+  MessageSquare,
+  X,
+  ChevronDown,
+  ChevronUp,
+  GripHorizontal,
   ArrowUpRight
 } from 'lucide-react';
 import {
@@ -26,6 +28,7 @@ import {
   saveWorkspaceAI,
   testWorkspaceAI
 } from '../../lib/workspaceApi';
+import { buildBezierPath } from './N8nCanvas';
 
 const MODELS = [
   {
@@ -33,27 +36,26 @@ const MODELS = [
     name: 'Whape Lite',
     rate: '₹0.10',
     unit: '/reply',
-    desc: 'Fast replies with Malayalam, Hindi, Hinglish & English support.'
+    desc: 'Fast replies · English, Malayalam, Hindi & Hinglish'
   },
   {
     id: 'whape_pro',
     name: 'Whape Pro',
     rate: '₹0.25',
     unit: '/reply',
-    desc: 'Natural, detailed answers for FAQs, policies, and support.'
+    desc: 'Detailed, natural answers for FAQs & support'
   },
   {
     id: 'whape_max',
     name: 'Whape Max',
     rate: '₹0.35',
     unit: '/reply',
-    flagship: true,
-    desc: 'Smartest AI model for sales closing, lead qualification & complex chats.'
+    desc: 'Smartest AI for sales closing & complex chats'
   }
 ];
 
 const BYOK_PROVIDERS = [
-  { id: 'openrouter', label: 'OpenRouter API Key', hint: 'sk-or-v1-...' },
+  { id: 'openrouter', label: 'OpenRouter Key', hint: 'sk-or-v1-...' },
   { id: 'gemini', label: 'Google Gemini Key', hint: 'AIza...' },
   { id: 'openai', label: 'OpenAI Key', hint: 'sk-...' },
   { id: 'deepseek', label: 'DeepSeek Key', hint: 'sk-...' }
@@ -63,164 +65,134 @@ const PERSONA_CHIPS = [
   {
     label: 'Sales Closer',
     prompt:
-      'You are our friendly sales assistant on WhatsApp. Reply in 1-2 crisp sentences, share exact prices from our catalog, and guide customers to place an order.'
+      'You are our friendly WhatsApp sales assistant. Reply in 1-2 crisp sentences, quote exact prices from our catalog, and guide buyers to order.'
   },
   {
-    label: 'Customer Support',
+    label: 'Support Agent',
     prompt:
-      'You are a polite customer support assistant. Answer questions clearly using our FAQs and timings. If the customer asks for an agent or has a complaint, hand over to our team.'
+      'You are a polite customer support assistant. Answer clearly using our FAQs and timings. Hand over to our team if the customer asks for an agent.'
   },
   {
     label: 'Lead Qualifier',
     prompt:
-      'Greet leads warmly, ask what product or service they need and their city/budget in 1 short question, and keep replies concise.'
+      'Greet leads warmly, ask 1 short qualifying question about what they need and their city/budget, and keep replies concise.'
   },
   {
-    label: 'Multilingual Desk',
+    label: 'Multilingual',
     prompt:
       'Reply warmly in the exact language the customer uses (English, Malayalam, Manglish, Hindi, or Hinglish) in 1-2 short sentences.'
   }
 ];
 
-const MODULE_CATEGORIES = ['All', 'Sales', 'Leads', 'Support', 'Bookings', 'Payments', 'Language', 'Custom'];
-
-const BUILTIN_AI_MODULES = [
-  {
-    id: 'mod_lead_qualify',
-    name: 'Lead Qualifier',
-    category: 'Leads',
-    desc: 'Ask 1 short qualifying question (need, city, or budget) before routing.',
-    rule: 'When a new prospect shows interest, politely ask 1 short qualifying question (requirement, quantity, or timeline) to understand their need.'
-  },
+const BUILTIN_PROMPT_MODULES = [
   {
     id: 'mod_catalog_concierge',
-    name: 'Catalog & Price Concierge',
+    name: 'Catalog & Prices',
     category: 'Sales',
-    desc: 'Recommend exact in-stock items & prices from your CRM Catalog.',
     rule: 'Always check the synced CRM product catalog and quote exact product names and prices without inventing items.'
   },
   {
-    id: 'mod_order_capture',
-    name: 'Order & Quantity Extractor',
-    category: 'Sales',
-    desc: 'Extract item, size/quantity & delivery address cleanly.',
-    rule: 'When a customer wants to order, confirm the exact product name, quantity/variant, and ask for their full delivery address and PIN code.'
-  },
-  {
-    id: 'mod_upsell',
-    name: 'Smart Upsell & Combo Closer',
-    category: 'Sales',
-    desc: 'Suggest one complementary add-on or bundle deal naturally.',
-    rule: 'After answering a product question, suggest one helpful complementary product or bundle option without being pushy.'
-  },
-  {
-    id: 'mod_bulk_quote',
-    name: 'Bulk & Wholesale Quote Desk',
-    category: 'Sales',
-    desc: 'Handle B2B / high-quantity pricing & GST requests.',
-    rule: 'If the user asks for wholesale, bulk, or corporate orders, ask for required quantity, delivery city, and timeline for a custom quote.'
-  },
-  {
-    id: 'mod_support_triage',
-    name: 'Support Ticket Triage',
-    category: 'Support',
-    desc: 'Identify issue, give quick fix, or collect order/ticket details.',
-    rule: 'For support issues, ask for the order ID or issue summary in 1 short line and provide a calm, step-by-step fix if covered in FAQs.'
-  },
-  {
-    id: 'mod_sentiment_guard',
-    name: 'Angry Customer Sentiment Guard',
-    category: 'Support',
-    desc: 'De-escalate frustrated customers & offer fast team escalation.',
-    rule: 'If a customer sounds frustrated or upset, apologize empathetically without arguing and assure priority team follow-up.'
-  },
-  {
-    id: 'mod_refund_policy',
-    name: 'Refund & Return Policy Guard',
-    category: 'Support',
-    desc: 'Answer exchange/refund rules strictly from your FAQs.',
-    rule: 'Answer return, cancellation, and refund questions strictly according to our stated FAQs; never promise unauthorized refunds.'
-  },
-  {
-    id: 'mod_order_status',
-    name: 'Delivery & Order Status Helper',
-    category: 'Support',
-    desc: 'Ask for order ID or phone number to assist tracking.',
-    rule: 'When asked about delivery status, ask for the order reference ID or registered phone number so our team can share live tracking.'
-  },
-  {
-    id: 'mod_booking_slot',
-    name: 'Appointment & Slot Scheduler',
-    category: 'Bookings',
-    desc: 'Collect preferred date, time slot & service type smoothly.',
-    rule: 'For appointments or bookings, ask for the preferred date, time slot, and service type, then confirm details clearly.'
-  },
-  {
-    id: 'mod_after_hours',
-    name: 'After-Hours 24/7 Receptionist',
-    category: 'Bookings',
-    desc: 'Capture messages outside business hours and promise callback.',
-    rule: 'If contacted outside business hours, let the customer know their message is noted and confirm the team will reply first thing during open hours.'
-  },
-  {
-    id: 'mod_payment_helper',
-    name: 'Razorpay & UPI Payment Helper',
-    category: 'Payments',
-    desc: 'Guide buyers through UPI / Razorpay checkout smoothly.',
-    rule: 'When a customer is ready to pay, guide them cleanly on how to complete UPI or online checkout and reassure them of instant confirmation.'
-  },
-  {
-    id: 'mod_faq_strict',
-    name: 'Strict FAQ Grounding Guard',
-    category: 'Support',
-    desc: 'Never hallucinate policies — stay grounded in your FAQs.',
-    rule: 'Never invent prices, discounts, or policies that are not in our FAQs or catalog. Offer to connect a team member if unsure.'
-  },
-  {
     id: 'mod_multilingual',
-    name: 'Auto-Language Matcher',
+    name: 'Auto-Language',
     category: 'Language',
-    desc: 'Reply natively in English, Malayalam, Manglish, Hindi, or Hinglish.',
     rule: 'Automatically detect and reply in the exact language and script the customer uses (English, Malayalam, Manglish, Hindi, or Hinglish).'
   },
   {
     id: 'mod_concise_wa',
-    name: 'Crisp WhatsApp Style',
-    category: 'Language',
-    desc: 'Keep every reply short (1-3 lines), mobile-friendly & scannable.',
+    name: 'Short WA Replies',
+    category: 'Style',
     rule: 'Keep every reply concise (1 to 3 short sentences max), warm, and easy to read on a phone screen.'
   },
   {
-    id: 'mod_vip_care',
-    name: 'VIP & Repeat Buyer Care',
+    id: 'mod_lead_qualify',
+    name: 'Lead Qualifier',
     category: 'Leads',
-    desc: 'Give repeat/high-value customers warm priority attention.',
-    rule: 'Acknowledge returning or bulk buyers warmly and prioritize fast answers and easy reordering.'
+    rule: 'When a new prospect shows interest, ask 1 short qualifying question (requirement, quantity, or timeline).'
+  },
+  {
+    id: 'mod_order_capture',
+    name: 'Order Extractor',
+    category: 'Sales',
+    rule: 'When a buyer wants to order, confirm the product name, quantity/size, and ask for their full delivery address and PIN code.'
+  },
+  {
+    id: 'mod_upsell',
+    name: 'Smart Upsell',
+    category: 'Sales',
+    rule: 'After answering a product question, gently suggest one complementary add-on or bundle deal.'
+  },
+  {
+    id: 'mod_bulk_quote',
+    name: 'Bulk / B2B Quote',
+    category: 'Sales',
+    rule: 'For wholesale or bulk orders, collect required quantity, city, and timeline for a custom quote.'
+  },
+  {
+    id: 'mod_support_triage',
+    name: 'Support Triage',
+    category: 'Support',
+    rule: 'For support issues, ask for the order ID or issue summary in 1 line and give a calm fix if covered in FAQs.'
+  },
+  {
+    id: 'mod_sentiment_guard',
+    name: 'Angry Guard',
+    category: 'Support',
+    rule: 'If a customer sounds frustrated or upset, apologize empathetically without arguing and assure priority team follow-up.'
+  },
+  {
+    id: 'mod_refund_policy',
+    name: 'Refund Guard',
+    category: 'Support',
+    rule: 'Answer return, cancellation, and refund questions strictly from our FAQs; never promise unauthorized refunds.'
+  },
+  {
+    id: 'mod_booking_slot',
+    name: 'Slot Scheduler',
+    category: 'Bookings',
+    rule: 'For appointments or bookings, ask for preferred date, time slot, and service type, then confirm clearly.'
+  },
+  {
+    id: 'mod_after_hours',
+    name: 'After-Hours Desk',
+    category: 'Bookings',
+    rule: 'Outside business hours, note the customer request and confirm the team will reply first thing during open hours.'
+  },
+  {
+    id: 'mod_payment_helper',
+    name: 'UPI / Pay Helper',
+    category: 'Payments',
+    rule: 'Guide ready buyers smoothly through UPI or Razorpay checkout and reassure them of instant confirmation.'
+  },
+  {
+    id: 'mod_faq_strict',
+    name: 'Strict FAQ Only',
+    category: 'Support',
+    rule: 'Never invent prices, discounts, or policies not in our FAQs or catalog. Offer a team member if unsure.'
+  },
+  {
+    id: 'mod_vip_care',
+    name: 'VIP Buyer Care',
+    category: 'Leads',
+    rule: 'Acknowledge returning or high-value buyers warmly and prioritize quick answers and easy reordering.'
   },
   {
     id: 'mod_review_collector',
-    name: '5-Star Review Collector',
+    name: 'Review Collector',
     category: 'Leads',
-    desc: 'Invite happy customers to share quick feedback or a review.',
-    rule: 'When a customer expresses satisfaction or thanks you after a completed order, thank them warmly and invite a quick review.'
-  },
-  {
-    id: 'mod_spam_filter',
-    name: 'Spam & Irrelevant Shield',
-    category: 'Leads',
-    desc: 'Politely close promotional spam without wasting replies.',
-    rule: 'If a message is obvious promotional spam unrelated to our business, respond in one polite short line or decline cleanly.'
+    rule: 'When a customer thanks you after a completed order, thank them warmly and invite a quick 5-star review.'
   }
 ];
 
 const MODULE_MARKER = '\n\n--- WAPP_AI_MODULES ---\n';
 
-const QUICK_SIM_PROMPTS = [
-  'Hi, what are your prices?',
-  'I want to book a slot tomorrow',
-  'I have a support issue',
-  'Can I talk to a human?'
-];
+const DEFAULT_POS = {
+  trigger: { x: 24, y: 54 },
+  agent: { x: 274, y: 40 },
+  reply: { x: 586, y: 54 },
+  model: { x: 46, y: 218 },
+  knowledge: { x: 276, y: 218 },
+  handover: { x: 506, y: 218 }
+};
 
 function normalizeTier(raw) {
   const v = String(raw || '').toLowerCase();
@@ -239,16 +211,32 @@ function splitPromptAndModules(fullPrompt) {
   };
 }
 
-function buildCombinedPrompt(basePrompt, enabledIds, customModules) {
-  const activeBuiltin = BUILTIN_AI_MODULES.filter((m) => enabledIds.includes(m.id));
-  const activeCustom = (customModules || []).filter((m) => m.enabled !== false && m.rule?.trim());
-  const rules = [
-    ...activeBuiltin.map((m) => `- [${m.name}] ${m.rule}`),
-    ...activeCustom.map((m) => `- [${m.name}] ${m.rule.trim()}`)
-  ];
+function parseSavedModulesFromBlock(block) {
+  if (!block) return [];
+  const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    const m = line.match(/^-?\s*\[([^\]]+)\]\s*(.+)$/);
+    if (!m) continue;
+    const name = m[1].trim();
+    const rule = m[2].trim();
+    const builtin = BUILTIN_PROMPT_MODULES.find((b) => b.name.toLowerCase() === name.toLowerCase());
+    out.push({
+      id: builtin ? builtin.id : `pmod_${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      category: builtin ? builtin.category : 'Prompt',
+      rule
+    });
+  }
+  return out;
+}
+
+function buildCombinedPrompt(basePrompt, attachedModules) {
   const cleanBase = String(basePrompt || '').trim();
-  if (rules.length === 0) return cleanBase;
-  return `${cleanBase}${MODULE_MARKER}${rules.join('\n')}`;
+  const valid = (attachedModules || []).filter((m) => m.name?.trim() && m.rule?.trim());
+  if (valid.length === 0) return cleanBase;
+  const lines = valid.map((m) => `- [${m.name.trim()}] ${m.rule.trim()}`);
+  return `${cleanBase}${MODULE_MARKER}${lines.join('\n')}`;
 }
 
 export default function AiSettingsView({
@@ -260,36 +248,36 @@ export default function AiSettingsView({
   showToast
 }) {
   const safeUid = String(user?.id || user?.email || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const modStorageKey = `wh_wapp_ai_modules_v1_${safeUid}`;
+  const posKey = `wh_wapp_ai_pos_v2_${safeUid}`;
+  const modKey = `wh_wapp_ai_attached_v2_${safeUid}`;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('modules'); // 'modules' | 'prompt' | 'faqs' | 'handover'
-  const [modCategory, setModCategory] = useState('All');
-  const [modQuery, setModQuery] = useState('');
-
-  // Saved module selections & custom designed modules
-  const [enabledModuleIds, setEnabledModuleIds] = useState(() => {
+  // Selected canvas node: 'agent' | 'model' | 'knowledge' | 'handover' | 'mod:<id>'
+  const [selectedNode, setSelectedNode] = useState('agent');
+  const [nodePos, setNodePos] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(modStorageKey) || '{}');
-      if (Array.isArray(saved.enabledIds)) return saved.enabledIds;
+      const saved = JSON.parse(localStorage.getItem(posKey) || 'null');
+      if (saved) return { ...DEFAULT_POS, ...saved };
     } catch { }
-    return ['mod_catalog_concierge', 'mod_multilingual', 'mod_concise_wa'];
-  });
-  const [customModules, setCustomModules] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(modStorageKey) || '{}');
-      if (Array.isArray(saved.custom)) return saved.custom;
-    } catch { }
-    return [];
+    return DEFAULT_POS;
   });
 
-  // Add custom module inline form
-  const [showAddMod, setShowAddMod] = useState(false);
-  const [newModName, setNewModName] = useState('');
-  const [newModCat, setNewModCat] = useState('Custom');
-  const [newModRule, setNewModRule] = useState('');
+  // Attached system-prompt modules rendered as sub-nodes wired under Wapp AI Agent
+  const [attachedModules, setAttachedModules] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(modKey) || 'null');
+      if (Array.isArray(saved)) return saved;
+    } catch { }
+    return BUILTIN_PROMPT_MODULES.slice(0, 3);
+  });
+
+  // Add Module / Prompt Block Modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [modSearch, setModSearch] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [customRule, setCustomRule] = useState('');
 
   // Core AI config
   const [enabled, setEnabled] = useState(true);
@@ -308,17 +296,58 @@ export default function AiSettingsView({
   const [maxDailyReplies, setMaxDailyReplies] = useState(200);
   const [usedToday, setUsedToday] = useState(0);
 
-  // Top Live Bot Simulator state
-  const [chatHistory, setChatHistory] = useState([
-    { role: 'meta', text: 'Send a message below to test Wapp AI live with your active modules, FAQs & catalog.' }
-  ]);
+  // Tiny compact Live Simulator box
+  const [simOpen, setSimOpen] = useState(true);
+  const [chatHistory, setChatHistory] = useState([]);
   const [testInput, setTestInput] = useState('');
   const [testing, setTesting] = useState(false);
+  const [litNodes, setLitNodes] = useState(new Set());
 
-  const persistModulesLocal = (ids, custom) => {
-    try {
-      localStorage.setItem(modStorageKey, JSON.stringify({ enabledIds: ids, custom }));
-    } catch { }
+  // Draggable canvas nodes
+  const dragRef = useRef(null);
+  const [draggingId, setDraggingId] = useState(null);
+
+  useEffect(() => {
+    const onMove = (e) => {
+      if (!dragRef.current) return;
+      const d = dragRef.current;
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
+      const nx = Math.max(12, Math.min(680, Math.round((d.origX + dx) / 8) * 8));
+      const ny = Math.max(12, Math.min(310, Math.round((d.origY + dy) / 8) * 8));
+      setNodePos((prev) => {
+        const next = { ...prev, [d.id]: { x: nx, y: ny } };
+        try { localStorage.setItem(posKey, JSON.stringify(next)); } catch { }
+        return next;
+      });
+    };
+    const onUp = () => {
+      if (!dragRef.current) return;
+      const d = dragRef.current;
+      if (!d.moved && d.selectId) setSelectedNode(d.selectId);
+      dragRef.current = null;
+      setDraggingId(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [posKey]);
+
+  const startNodeDrag = (e, id, selectId) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const cur = nodePos[id] || DEFAULT_POS[id] || { x: 40, y: 40 };
+    dragRef.current = { id, selectId, startX: e.clientX, startY: e.clientY, origX: cur.x, origY: cur.y, moved: false };
+    setDraggingId(id);
+  };
+
+  const persistModules = (next) => {
+    setAttachedModules(next);
+    try { localStorage.setItem(modKey, JSON.stringify(next)); } catch { }
   };
 
   const applyServerConfig = (ai) => {
@@ -334,14 +363,9 @@ export default function AiSettingsView({
     setKeyMask(ai.keyMask || '');
     const split = splitPromptAndModules(ai.systemPrompt || '');
     setBasePrompt(split.basePrompt);
-    // Sync enabled built-in modules from saved server prompt if present
-    if (split.moduleBlock) {
-      const matchedIds = BUILTIN_AI_MODULES.filter((m) =>
-        split.moduleBlock.includes(`[${m.name}]`)
-      ).map((m) => m.id);
-      if (matchedIds.length > 0) {
-        setEnabledModuleIds(matchedIds);
-      }
+    const parsed = parseSavedModulesFromBlock(split.moduleBlock);
+    if (parsed.length > 0) {
+      persistModules(parsed);
     }
     setFaqs(ai.faqs || '');
     setIncludeCatalog(ai.includeCatalog !== false);
@@ -369,73 +393,48 @@ export default function AiSettingsView({
   const catalogCount = products.length;
 
   const combinedPrompt = useMemo(
-    () => buildCombinedPrompt(basePrompt, enabledModuleIds, customModules),
-    [basePrompt, enabledModuleIds, customModules]
+    () => buildCombinedPrompt(basePrompt, attachedModules),
+    [basePrompt, attachedModules]
   );
 
-  const toggleBuiltinModule = (id) => {
-    setEnabledModuleIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      persistModulesLocal(next, customModules);
-      return next;
-    });
+  const attachBuiltin = (mod) => {
+    if (attachedModules.some((m) => m.id === mod.id || m.name.toLowerCase() === mod.name.toLowerCase())) {
+      setSelectedNode(`mod:${mod.id}`);
+      setShowAddModal(false);
+      return;
+    }
+    const next = [...attachedModules, { ...mod }];
+    persistModules(next);
+    setSelectedNode(`mod:${mod.id}`);
+    setShowAddModal(false);
+    if (showToast) showToast(`Added "${mod.name}" prompt module`);
   };
 
-  const handleAddCustomModule = (e) => {
+  const attachCustomPromptModule = (e) => {
     e.preventDefault();
-    const name = newModName.trim();
-    const rule = newModRule.trim();
+    const name = customName.trim();
+    const rule = customRule.trim();
     if (!name || !rule) return;
-    const nextCustom = [
-      {
-        id: `cmod_${Date.now().toString(36)}`,
-        name,
-        category: newModCat || 'Custom',
-        desc: rule.length > 84 ? `${rule.slice(0, 81)}...` : rule,
-        rule,
-        enabled: true
-      },
-      ...customModules
-    ];
-    setCustomModules(nextCustom);
-    persistModulesLocal(enabledModuleIds, nextCustom);
-    setNewModName('');
-    setNewModRule('');
-    setShowAddMod(false);
-    if (showToast) showToast(`Module "${name}" added — click Save Wapp AI to publish`);
+    const id = `cmod_${Date.now().toString(36)}`;
+    const next = [...attachedModules, { id, name, category: 'Prompt', rule }];
+    persistModules(next);
+    setCustomName('');
+    setCustomRule('');
+    setShowAddModal(false);
+    setSelectedNode(`mod:${id}`);
+    if (showToast) showToast(`Added "${name}" system prompt block`);
   };
 
-  const toggleCustomModule = (id) => {
-    const next = customModules.map((m) => (m.id === id ? { ...m, enabled: m.enabled === false } : m));
-    setCustomModules(next);
-    persistModulesLocal(enabledModuleIds, next);
+  const updateAttachedModule = (id, patch) => {
+    const next = attachedModules.map((m) => (m.id === id ? { ...m, ...patch } : m));
+    persistModules(next);
   };
 
-  const deleteCustomModule = (id) => {
-    const next = customModules.filter((m) => m.id !== id);
-    setCustomModules(next);
-    persistModulesLocal(enabledModuleIds, next);
+  const removeAttachedModule = (id) => {
+    const next = attachedModules.filter((m) => m.id !== id);
+    persistModules(next);
+    if (selectedNode === `mod:${id}`) setSelectedNode('agent');
   };
-
-  const filteredModules = useMemo(() => {
-    const q = modQuery.trim().toLowerCase();
-    const all = [
-      ...customModules.map((m) => ({ ...m, isCustom: true })),
-      ...BUILTIN_AI_MODULES.map((m) => ({ ...m, isCustom: false }))
-    ];
-    return all.filter((m) => {
-      if (modCategory !== 'All' && m.category !== modCategory) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.desc.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q)
-      );
-    });
-  }, [modCategory, modQuery, customModules]);
-
-  const activeModulesTotal =
-    enabledModuleIds.length + customModules.filter((m) => m.enabled !== false).length;
 
   const handleSave = async (e, { clearKey = false } = {}) => {
     if (e) e.preventDefault();
@@ -472,33 +471,40 @@ export default function AiSettingsView({
       setApiKeyInput('');
       if (showToast) showToast(clearKey ? 'API Key removed' : 'Wapp AI saved');
     } else if (showToast) {
-      showToast(res.error || 'Could not save Wapp AI settings');
+      showToast(res.error || 'Could not save Wapp AI');
     }
   };
 
-  const runSimMessage = async (msgText) => {
+  const runSim = async (msgText) => {
     const q = String(msgText || '').trim();
     if (!q || testing) return;
     setTestInput('');
     setTesting(true);
-    setChatHistory((prev) => [...prev, { role: 'user', text: q }]);
+    setChatHistory((prev) => [...prev.slice(-10), { role: 'user', text: q }]);
+
+    setLitNodes(new Set(['trigger', 'agent']));
+    setTimeout(() => setLitNodes(new Set(['trigger', 'agent', 'model', 'knowledge'])), 150);
 
     const res = await testWorkspaceAI(q, combinedPrompt);
     setTesting(false);
 
     if (res.success && res.result) {
+      const done = new Set(['trigger', 'agent', 'model', 'knowledge', 'reply']);
+      if (res.result.handover) done.add('handover');
+      setLitNodes(done);
       setChatHistory((prev) => [
-        ...prev,
+        ...prev.slice(-10),
         {
           role: 'bot',
           text: res.result.reply,
-          meta: `${res.result.model || activeModelObj.name} · ${res.result.durationMs || 0}ms${res.result.handover ? ' · Handover triggered' : ''}`
+          meta: `${res.result.model || activeModelObj.name} · ${res.result.durationMs || 0}ms${res.result.handover ? ' · Handover' : ''}`
         }
       ]);
     } else {
+      setLitNodes(new Set(['trigger', 'agent']));
       setChatHistory((prev) => [
-        ...prev,
-        { role: 'error', text: res.error || 'Could not generate a Wapp AI reply right now.' }
+        ...prev.slice(-10),
+        { role: 'error', text: res.error || 'Could not generate a reply.' }
       ]);
     }
   };
@@ -512,7 +518,6 @@ export default function AiSettingsView({
     );
   }
 
-  // FREE / BASIC PLAN VIEW: PRO GATE
   if (!isPro) {
     return (
       <div className="w-full max-w-4xl mx-auto space-y-5 pb-10">
@@ -522,10 +527,10 @@ export default function AiSettingsView({
             <span>PRO PLAN REQUIRED FOR WAPP AI</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
-            Wapp AI — Modular 24/7 WhatsApp Intelligence
+            Wapp AI — Visual 24/7 AI Agent Builder
           </h2>
           <p className="text-xs sm:text-sm text-white/75 leading-relaxed max-w-2xl">
-            On the <strong>Free plan</strong>, you can build unlimited visual automations using <strong>Trigger Words</strong> and <strong>1-2-3-4 Numbered Menus</strong>. Upgrade to <strong>Pro (₹299/mo)</strong> to unlock Wapp AI modules, live bot simulator, and automatic FAQ + Catalog replies.
+            Upgrade to <strong>Pro (₹299/mo)</strong> to wire System Prompts, AI Models, FAQs, Product Catalog &amp; Human Takeover visually on the Wapp AI Agent canvas.
           </p>
           <div className="flex items-center gap-3 flex-wrap pt-1">
             <button
@@ -552,640 +557,877 @@ export default function AiSettingsView({
     );
   }
 
-  const dailyPct = Math.min(100, Math.round(((usedToday || 0) / Math.max(1, Number(maxDailyReplies) || 200)) * 100));
+  // Geometry for SVG bezier wires between visual Agent nodes
+  const pTrig = nodePos.trigger || DEFAULT_POS.trigger;
+  const pAgent = nodePos.agent || DEFAULT_POS.agent;
+  const pReply = nodePos.reply || DEFAULT_POS.reply;
+  const pModel = nodePos.model || DEFAULT_POS.model;
+  const pKnow = nodePos.knowledge || DEFAULT_POS.knowledge;
+  const pHand = nodePos.handover || DEFAULT_POS.handover;
+
+  const selectedMod = selectedNode.startsWith('mod:')
+    ? attachedModules.find((m) => `mod:${m.id}` === selectedNode)
+    : null;
+
+  const filteredModalModules = BUILTIN_PROMPT_MODULES.filter((m) => {
+    const q = modSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      m.name.toLowerCase().includes(q) ||
+      m.category.toLowerCase().includes(q) ||
+      m.rule.toLowerCase().includes(q)
+    );
+  });
 
   return (
-    <div className="w-full space-y-4 pb-8">
-      {/* CLEAN TOP HEADER BAR (No Draft badge, No Flow Canvas / Sheets / Auto-Reply buttons) */}
-      <div className="bg-white border border-[#DEDCD4] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#171614] text-[#25D366] flex items-center justify-center shrink-0">
-            <Bot className="w-5 h-5" />
+    <div className="w-full space-y-3.5 pb-6">
+      {/* CLEAN TOP BAR */}
+      <div className="bg-white border border-[#DEDCD4] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#171614] text-[#25D366] flex items-center justify-center shrink-0">
+            <Bot className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-[15.5px] font-semibold text-[#171614] tracking-tight">
-                Wapp AI
-              </h2>
-              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#171614] text-[#25D366]">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold text-[#171614] tracking-tight">Wapp AI</h2>
+              <span className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#171614] text-[#25D366]">
                 <Crown className="w-2.5 h-2.5" />
                 PRO
               </span>
-              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-[#EDF9F2] text-[#128C4A] border border-[#CBEFD9]">
-                {activeModulesTotal} modules active
+              <span className="text-[10.5px] font-mono text-[#7D7A72] hidden sm:inline">
+                {billingMode === 'managed' ? activeModelObj.name : activeByokObj.label} · {usedToday}/{maxDailyReplies} today
               </span>
             </div>
-            <p className="text-[11.5px] text-[#7D7A72] truncate">
-              Design modular AI behaviors trained on your FAQs, rules &amp; product catalog
-            </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={saving}
-          onClick={(e) => handleSave(e)}
-          className="px-4 py-2 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-          <span>{saving ? 'Saving...' : 'Save Wapp AI'}</span>
-        </button>
-      </div>
-
-      {/* TOP LIVE BOT SIMULATOR (Full-width prominent test bar) */}
-      <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#171614] text-white flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#25D366]" />
-            <span className="text-xs font-semibold">Live Wapp AI Simulator</span>
-            <span className="text-[10.5px] font-mono text-white/60">
-              · {billingMode === 'managed' ? activeModelObj.name : activeByokObj.label}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {QUICK_SIM_PROMPTS.map((qp) => (
-              <button
-                key={qp}
-                type="button"
-                disabled={testing}
-                onClick={() => runSimMessage(qp)}
-                className="hidden md:inline-flex px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] text-white/85 transition-colors cursor-pointer"
-              >
-                {qp}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setChatHistory([
-                  { role: 'meta', text: 'Simulator cleared. Send a message to test Wapp AI live.' }
-                ])
-              }
-              className="text-[11px] text-white/70 hover:text-white inline-flex items-center gap-1 cursor-pointer ml-1"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Clear</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="max-h-[220px] min-h-[120px] overflow-y-auto p-3.5 space-y-2.5 bg-[#F6F5F1]">
-          {chatHistory.map((m, i) => (
-            <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-              <div
-                className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
-                  m.role === 'user'
-                    ? 'bg-[#171614] text-white rounded-br-sm'
-                    : m.role === 'error'
-                      ? 'bg-red-50 border border-red-200 text-red-700 flex items-center gap-1.5'
-                      : m.role === 'meta'
-                        ? 'bg-white/85 border border-dashed border-[#D5D1C6] text-[#66635B] text-[11px]'
-                        : 'bg-[#EDF9F2] border border-[#CBEFD9] text-[#171614] rounded-bl-sm'
-                }`}
-              >
-                {m.role === 'error' && <AlertCircle className="w-3.5 h-3.5 shrink-0" />}
-                <span>{m.text}</span>
-              </div>
-              {m.meta && (
-                <span className="text-[10px] font-mono text-[#9A968C] mt-0.5 px-1">
-                  {m.meta}
-                </span>
-              )}
-            </div>
-          ))}
-          {testing && (
-            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl bg-white border border-[#EAE8E1] text-xs text-[#66635B]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#128C4A]" />
-              <span>Wapp AI thinking...</span>
-            </div>
-          )}
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runSimMessage(testInput);
-          }}
-          className="p-2.5 bg-white border-t border-[#EAE8E1] flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={testInput}
-            onChange={(e) => setTestInput(e.target.value)}
-            placeholder="Test Wapp AI like a customer (e.g. What are your prices? Do you deliver today?)"
-            className="flex-1 px-3.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#DEDCD4] focus:border-[#171614] focus:bg-white text-xs outline-none"
-          />
+        <div className="flex items-center gap-2">
           <button
-            type="submit"
-            disabled={testing || !testInput.trim()}
-            className="px-4 py-2 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="px-3 py-1.5 rounded-xl bg-[#FAF9F6] hover:bg-[#F0EFEA] border border-[#DEDCD4] text-xs font-medium text-[#171614] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Send className="w-3.5 h-3.5" />
-            <span>Test</span>
+            <Plus className="w-3.5 h-3.5 text-[#128C4A]" />
+            <span>Add System Prompt</span>
           </button>
-        </form>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={(e) => handleSave(e)}
+            className="px-4 py-1.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+            <span>{saving ? 'Saving...' : 'Save Wapp AI'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* MAIN 2-COLUMN WORKSPACE: LEFT MODULES & DESIGNER (7 cols) | RIGHT API KEY, BOT RULES & CATALOG BOX (5 cols) */}
+      {/* MAIN STUDIO SPLIT: LEFT VISUAL AI AGENT CANVAS (8 cols) | RIGHT INSPECTOR + TINY CHAT BOX (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* LEFT 7 COLS: WAPP AI MODULES BUILDER + PROMPT + FAQS + HANDOVER */}
-        <div className="xl:col-span-7 bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden">
-          <div className="px-4 pt-3 border-b border-[#EFECE4] flex items-center gap-1 overflow-x-auto">
-            {[
-              { id: 'modules', label: `AI Modules (${activeModulesTotal})`, icon: Layers },
-              { id: 'prompt', label: 'Bot Prompt & Role', icon: Bot },
-              { id: 'faqs', label: 'FAQs & Policies', icon: BookOpen },
-              { id: 'handover', label: 'Human Handover', icon: ShieldAlert }
-            ].map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={`px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? 'border-[#171614] text-[#171614] font-semibold'
-                      : 'border-transparent text-[#7D7A72] hover:text-[#171614]'
+        {/* LEFT 8 COLS: VISUAL AI AGENT CANVAS */}
+        <div className="xl:col-span-8 space-y-3">
+          <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden">
+            {/* Canvas Top Strip */}
+            <div className="px-4 py-2 bg-[#FCFBF9] border-b border-[#EFECE4] flex items-center justify-between text-[11px] text-[#7D7A72]">
+              <span>Drag any node · Click a node to edit its System Prompt, Model, FAQs, or Takeover</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNodePos(DEFAULT_POS);
+                  try { localStorage.setItem(posKey, JSON.stringify(DEFAULT_POS)); } catch { }
+                }}
+                className="text-[11px] font-medium text-[#171614] hover:text-[#128C4A] cursor-pointer"
+              >
+                Reset layout
+              </button>
+            </div>
+
+            {/* Interactive Dot-Grid Canvas */}
+            <div className="relative w-full h-[365px] n8n-dot-grid overflow-x-auto overflow-y-hidden select-none">
+              <div className="relative min-w-[790px] h-full">
+                {/* SVG Bezier Wires */}
+                <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                  {/* Trigger -> Wapp AI Agent */}
+                  <path
+                    d={buildBezierPath(pTrig.x + 190, pTrig.y + 38, pAgent.x, pAgent.y + 52)}
+                    fill="none"
+                    stroke={litNodes.has('agent') ? '#128C4A' : '#B9B5AA'}
+                    strokeWidth={litNodes.has('agent') ? 2.5 : 2}
+                  />
+                  {/* Wapp AI Agent -> Reply */}
+                  <path
+                    d={buildBezierPath(pAgent.x + 250, pAgent.y + 52, pReply.x, pReply.y + 38)}
+                    fill="none"
+                    stroke={litNodes.has('reply') ? '#128C4A' : '#B9B5AA'}
+                    strokeWidth={litNodes.has('reply') ? 2.5 : 2}
+                  />
+                  {/* Agent bottom ports -> Sub-nodes (Model, Knowledge, Handover) */}
+                  {[
+                    { ax: pAgent.x + 52, ay: pAgent.y + 106, bx: pModel.x + 95, by: pModel.y, lit: litNodes.has('model') },
+                    { ax: pAgent.x + 125, ay: pAgent.y + 106, bx: pKnow.x + 95, by: pKnow.y, lit: litNodes.has('knowledge') },
+                    { ax: pAgent.x + 198, ay: pAgent.y + 106, bx: pHand.x + 95, by: pHand.y, lit: litNodes.has('handover') }
+                  ].map((w, i) => (
+                    <path
+                      key={i}
+                      d={`M ${w.ax} ${w.ay} C ${w.ax} ${(w.ay + w.by) / 2}, ${w.bx} ${(w.ay + w.by) / 2}, ${w.bx} ${w.by}`}
+                      fill="none"
+                      stroke={w.lit ? '#128C4A' : '#C7C3B8'}
+                      strokeWidth={w.lit ? 2.2 : 1.7}
+                      strokeDasharray={w.lit ? undefined : '5 4'}
+                    />
+                  ))}
+                </svg>
+
+                {/* NODE 1: WHATSAPP TRIGGER */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'trigger', 'agent')}
+                  style={{ left: pTrig.x, top: pTrig.y, width: 190 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-shadow ${
+                    litNodes.has('trigger') ? 'border-[#25D366] ring-4 ring-[#25D366]/15' : 'border-[#E3E0D7]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
-          </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-7 h-7 rounded-lg bg-[#EDF9F2] border border-[#CBEFD9] text-[#128C4A] flex items-center justify-center shrink-0">
+                        <MessageSquare className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-mono uppercase text-[#9A968C]">Trigger</div>
+                        <div className="text-xs font-semibold text-[#171614] truncate">WhatsApp Msg</div>
+                      </div>
+                    </div>
+                    <GripHorizontal className="w-3.5 h-3.5 text-[#D0CCC2]" />
+                  </div>
+                  <div className="mt-2 text-[10.5px] text-[#7D7A72] truncate">
+                    Incoming customer chat
+                  </div>
+                  <span className="absolute -right-2 top-[34px] w-3.5 h-3.5 rounded-full bg-[#128C4A] border-2 border-white shadow-xs" />
+                </div>
 
-          <div className="p-5 space-y-4">
-            {/* TAB 1: MODULES DESIGNER & LIBRARY */}
-            {activeTab === 'modules' && (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 text-[#9A968C] absolute left-3 top-1/2 -translate-y-1/2" />
+                {/* NODE 2: HERO WAPP AI AGENT NODE (SYSTEM PROMPT HUB) */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'agent', 'agent')}
+                  style={{ left: pAgent.x, top: pAgent.y, width: 250 }}
+                  className={`absolute rounded-2xl bg-[#171614] text-white border-2 p-3.5 shadow-md cursor-grab transition-all ${
+                    draggingId === 'agent' ? 'z-30 shadow-xl' : 'z-20'
+                  } ${
+                    selectedNode === 'agent'
+                      ? 'border-[#25D366] ring-4 ring-[#25D366]/20'
+                      : litNodes.has('agent')
+                        ? 'border-[#25D366]'
+                        : 'border-[#2E2D29]'
+                  }`}
+                >
+                  <span className="absolute -left-2 top-[46px] w-3.5 h-3.5 rounded-full bg-[#25D366] border-2 border-[#171614]" />
+                  <span className="absolute -right-2 top-[46px] w-3.5 h-3.5 rounded-full bg-[#25D366] border-2 border-[#171614]" />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-[#25D366]/15 border border-[#25D366]/35 text-[#25D366] flex items-center justify-center shrink-0">
+                        <Bot className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-mono uppercase text-[#25D366] tracking-wider">AI Agent Brain</div>
+                        <div className="text-[13px] font-semibold truncate">Wapp AI Agent</div>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-semibold ${
+                        enabled ? 'bg-[#25D366]/20 text-[#25D366]' : 'bg-white/10 text-white/60'
+                      }`}
+                    >
+                      {enabled ? 'LIVE' : 'PAUSED'}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-[11px] text-white/70 line-clamp-2 leading-snug">
+                    {basePrompt.trim() || 'Click here to write your core System Prompt instructions...'}
+                  </p>
+
+                  {/* Bottom Attachment Port Dots */}
+                  <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9.5px] font-mono text-white/55 px-1">
+                    <span>Model</span>
+                    <span>Knowledge</span>
+                    <span>Takeover</span>
+                  </div>
+                  <span className="absolute left-[46px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[119px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                  <span className="absolute left-[192px] -bottom-2 w-3 h-3 rounded-full bg-white border-2 border-[#171614]" />
+                </div>
+
+                {/* NODE 3: WHATSAPP REPLY OUTPUT */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'reply', 'agent')}
+                  style={{ left: pReply.x, top: pReply.y, width: 175 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-shadow ${
+                    litNodes.has('reply') ? 'border-[#25D366] ring-4 ring-[#25D366]/15' : 'border-[#E3E0D7]'
+                  }`}
+                >
+                  <span className="absolute -left-2 top-[34px] w-3.5 h-3.5 rounded-full bg-[#128C4A] border-2 border-white shadow-xs" />
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-[#EDF9F2] border border-[#CBEFD9] text-[#128C4A] flex items-center justify-center shrink-0">
+                      <Send className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Output</div>
+                      <div className="text-xs font-semibold text-[#171614] truncate">Send Reply</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 text-[10.5px] text-[#7D7A72] truncate">
+                    Auto-reply on WhatsApp
+                  </div>
+                </div>
+
+                {/* SUB-NODE A: MODEL & API KEY */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'model', 'model')}
+                  style={{ left: pModel.x, top: pModel.y, width: 190 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
+                    selectedNode === 'model'
+                      ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
+                      : litNodes.has('model')
+                        ? 'border-[#25D366]'
+                        : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
+                  }`}
+                >
+                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-[#171614] border-2 border-white" />
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                      <Key className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Chat Model</div>
+                      <div className="text-xs font-semibold text-[#171614] truncate">
+                        {billingMode === 'managed' ? activeModelObj.name : activeByokObj.label}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[10.5px] font-mono text-[#7D7A72] truncate">
+                    {billingMode === 'managed' ? `${activeModelObj.rate}${activeModelObj.unit}` : hasCustomKey ? keyMask : 'Set API Key'}
+                  </div>
+                </div>
+
+                {/* SUB-NODE B: FAQS & CATALOG KNOWLEDGE */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'knowledge', 'knowledge')}
+                  style={{ left: pKnow.x, top: pKnow.y, width: 190 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
+                    selectedNode === 'knowledge'
+                      ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
+                      : litNodes.has('knowledge')
+                        ? 'border-[#25D366]'
+                        : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
+                  }`}
+                >
+                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-[#128C4A] border-2 border-white" />
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-[#EDF9F2] border border-[#CBEFD9] text-[#128C4A] flex items-center justify-center shrink-0">
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Knowledge</div>
+                      <div className="text-xs font-semibold text-[#171614] truncate">FAQs &amp; Catalog</div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[10.5px] text-[#7D7A72] truncate">
+                    {includeCatalog ? `${catalogCount} products` : 'Catalog off'} · {faqs.trim() ? 'FAQs set' : 'No FAQs'}
+                  </div>
+                </div>
+
+                {/* SUB-NODE C: HUMAN TAKEOVER */}
+                <div
+                  onPointerDown={(e) => startNodeDrag(e, 'handover', 'handover')}
+                  style={{ left: pHand.x, top: pHand.y, width: 190 }}
+                  className={`absolute rounded-2xl bg-white border-2 p-3 shadow-xs cursor-grab transition-all ${
+                    selectedNode === 'handover'
+                      ? 'border-[#171614] shadow-md ring-4 ring-[#171614]/10'
+                      : litNodes.has('handover')
+                        ? 'border-[#25D366]'
+                        : 'border-[#E3E0D7] hover:border-[#C5C1B6]'
+                  }`}
+                >
+                  <span className="absolute left-[89px] -top-2 w-3 h-3 rounded-full bg-blue-600 border-2 border-white" />
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[9px] font-mono uppercase text-[#9A968C]">Guardrail</div>
+                      <div className="text-xs font-semibold text-[#171614] truncate">Human Takeover</div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[10.5px] text-[#7D7A72] truncate">
+                    {handoverText || 'human, agent, manager'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ATTACHED SYSTEM PROMPT MODULES DOCK (wired directly to Wapp AI Agent) */}
+            <div className="px-4 py-3 bg-[#FCFBF9] border-t border-[#EFECE4] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#128C4A]" />
+                  <span className="text-[11px] font-semibold text-[#171614]">
+                    Attached System Prompt Modules ({attachedModules.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(true)}
+                  className="text-[11px] font-semibold text-[#128C4A] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add Prompt / Module</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {attachedModules.map((mod) => {
+                  const active = selectedNode === `mod:${mod.id}`;
+                  return (
+                    <div
+                      key={mod.id}
+                      onClick={() => setSelectedNode(`mod:${mod.id}`)}
+                      className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
+                        active
+                          ? 'bg-[#171614] text-white border-[#171614]'
+                          : 'bg-white text-[#171614] border-[#DEDCD4] hover:border-[#128C4A]'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-[#25D366]' : 'bg-[#128C4A]'}`} />
+                      <span>{mod.name}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeAttachedModule(mod.id);
+                        }}
+                        className={`p-0.5 rounded hover:bg-black/10 cursor-pointer ${active ? 'text-white/70 hover:text-white' : 'text-[#9A968C] hover:text-red-600'}`}
+                        title="Remove module"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-dashed border-[#C7C3B8] hover:border-[#128C4A] text-xs font-medium text-[#66635B] hover:text-[#128C4A] bg-white cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT 4 COLS: NODE INSPECTOR + TINY COMPACT SIMULATOR BOX */}
+        <div className="xl:col-span-4 space-y-3.5">
+          {/* NODE INSPECTOR CARD */}
+          <form onSubmit={handleSave} className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 bg-[#FCFBF9] border-b border-[#EFECE4] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-[#171614] truncate">
+                  {selectedNode === 'agent' && 'Wapp AI · System Prompt'}
+                  {selectedNode === 'model' && 'Chat Model & API Key'}
+                  {selectedNode === 'knowledge' && 'FAQs & Product Catalog'}
+                  {selectedNode === 'handover' && 'Human Takeover Rules'}
+                  {selectedMod && `Module · ${selectedMod.name}`}
+                </span>
+              </div>
+              {selectedNode !== 'agent' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedNode('agent')}
+                  className="text-[11px] text-[#7D7A72] hover:text-[#171614] cursor-pointer"
+                >
+                  Back to Agent
+                </button>
+              )}
+            </div>
+
+            <div className="p-4 space-y-3.5">
+              {/* INSPECTOR: WAPP AI AGENT (SYSTEM PROMPT) */}
+              {selectedNode === 'agent' && (
+                <>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1]">
+                    <span className="text-xs font-medium text-[#171614]">Wapp AI Auto-Reply</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() => setEnabled((v) => !v)}
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                        enabled ? 'bg-[#128C4A]' : 'bg-[#D5D2C9]'
+                      }`}
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                          enabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      System Prompt
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={basePrompt}
+                      onChange={(e) => setBasePrompt(e.target.value)}
+                      placeholder="Describe how Wapp AI should behave, greet customers, handle orders, and what tone/language to use..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-xs outline-none resize-none leading-relaxed"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {PERSONA_CHIPS.map((c) => (
+                      <button
+                        key={c.label}
+                        type="button"
+                        onClick={() => setBasePrompt(c.prompt)}
+                        className="px-2 py-1 rounded-lg bg-[#FAF9F6] hover:bg-[#EDF9F2] border border-[#E3E0D7] text-[11px] font-medium text-[#55524B] hover:text-[#128C4A] cursor-pointer"
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <label className="text-xs text-[#66635B]">Daily reply cap</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      value={maxDailyReplies}
+                      onChange={(e) => setMaxDailyReplies(e.target.value)}
+                      className="w-24 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs font-mono text-right outline-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* INSPECTOR: MODEL & API KEY */}
+              {selectedNode === 'model' && (
+                <>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1]">
+                    <button
+                      type="button"
+                      onClick={() => setBillingMode('managed')}
+                      className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        billingMode === 'managed' ? 'bg-[#171614] text-white' : 'text-[#66635B]'
+                      }`}
+                    >
+                      Whape AI
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBillingMode('byok')}
+                      className={`py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        billingMode === 'byok' ? 'bg-[#171614] text-white' : 'text-[#66635B]'
+                      }`}
+                    >
+                      Own API Key
+                    </button>
+                  </div>
+
+                  {billingMode === 'managed' ? (
+                    <div className="space-y-2">
+                      {MODELS.map((m) => {
+                        const sel = selectedModel === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setSelectedModel(m.id)}
+                            className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                              sel ? 'border-[#128C4A] bg-[#EDF9F2]' : 'border-[#EAE8E1] bg-[#FAF9F6]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#171614]">{m.name}</div>
+                              <div className="text-[10.5px] text-[#66635B] truncate">{m.desc}</div>
+                            </div>
+                            <span className="font-mono text-xs font-bold text-[#171614] shrink-0">
+                              {m.rate}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <select
+                        value={byokProvider}
+                        onChange={(e) => setByokProvider(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none"
+                      >
+                        {BYOK_PROVIDERS.map((p) => (
+                          <option key={p.id} value={p.id}>{p.label}</option>
+                        ))}
+                      </select>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-medium text-[#55524B]">API Key</label>
+                          {hasCustomKey && (
+                            <button
+                              type="button"
+                              onClick={() => handleSave(null, { clearKey: true })}
+                              className="text-[11px] text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" /> Remove
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="password"
+                          value={apiKeyInput}
+                          onChange={(e) => setApiKeyInput(e.target.value)}
+                          placeholder={hasCustomKey ? `Saved (${keyMask})` : activeByokObj.hint}
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs font-mono outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* INSPECTOR: FAQS & CATALOG */}
+              {selectedNode === 'knowledge' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      Business FAQs &amp; Rules
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={faqs}
+                      onChange={(e) => setFaqs(e.target.value)}
+                      placeholder="Timings, address, delivery charges, refund rules..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-xs outline-none resize-none"
+                    />
+                  </div>
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] cursor-pointer">
+                    <span className="text-xs font-medium text-[#171614]">
+                      Sync Catalog ({catalogCount} products)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={includeCatalog}
+                      onChange={(e) => setIncludeCatalog(e.target.checked)}
+                      className="accent-[#128C4A] w-4 h-4"
+                    />
+                  </label>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('crm')}
+                      className="text-[11px] font-medium text-[#128C4A] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Package className="w-3 h-3" /> Manage Catalog Products <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  )}
+                </>
+              )}
+
+              {/* INSPECTOR: HUMAN TAKEOVER */}
+              {selectedNode === 'handover' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      Takeover keywords (comma separated)
+                    </label>
                     <input
                       type="text"
-                      value={modQuery}
-                      onChange={(e) => setModQuery(e.target.value)}
-                      placeholder="Search Wapp AI modules (sales, booking, support, multilingual...)"
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] focus:border-[#171614] focus:bg-white text-xs outline-none"
+                      value={handoverText}
+                      onChange={(e) => setHandoverText(e.target.value)}
+                      placeholder="human, agent, call me, manager"
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      Reply sent when handing over
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={handoverMessage}
+                      onChange={(e) => setHandoverMessage(e.target.value)}
+                      placeholder="Sure! Paused auto-replies and alerted our team."
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none resize-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* INSPECTOR: ATTACHED SYSTEM PROMPT MODULE */}
+              {selectedMod && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      Module Name
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedMod.name}
+                      onChange={(e) => updateAttachedModule(selectedMod.id, { name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#171614] mb-1">
+                      System Prompt Instruction
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={selectedMod.rule}
+                      onChange={(e) => updateAttachedModule(selectedMod.id, { rule: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-xs outline-none resize-none leading-relaxed"
                     />
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowAddMod((v) => !v)}
-                    className="px-3.5 py-2 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    onClick={() => removeAttachedModule(selectedMod.id)}
+                    className="text-xs text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Design Module</span>
+                    <Trash2 className="w-3.5 h-3.5" /> Remove from Wapp AI
+                  </button>
+                </>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full py-2 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* TINY COMPACT LIVE CHAT BOX */}
+          <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden shadow-xs">
+            <div
+              onClick={() => setSimOpen((v) => !v)}
+              className="px-3.5 py-2 bg-[#171614] text-white flex items-center justify-between cursor-pointer select-none"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#25D366]" />
+                <span className="text-[11.5px] font-semibold truncate">Test Chat</span>
+                <span className="text-[10px] font-mono text-white/55 truncate">
+                  · {billingMode === 'managed' ? activeModelObj.name : activeByokObj.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {chatHistory.length > 0 && simOpen && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setChatHistory([]);
+                      setLitNodes(new Set());
+                    }}
+                    className="text-[10px] text-white/65 hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" /> Clear
+                  </button>
+                )}
+                {simOpen ? <ChevronDown className="w-3.5 h-3.5 text-white/70" /> : <ChevronUp className="w-3.5 h-3.5 text-white/70" />}
+              </div>
+            </div>
+
+            {simOpen && (
+              <>
+                <div className="h-[155px] overflow-y-auto p-2.5 space-y-1.5 bg-[#F6F5F1]">
+                  {chatHistory.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center gap-2">
+                      <span className="text-[11px] text-[#7D7A72]">Quick test Wapp AI live</span>
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {['Prices?', 'Book slot', 'Human'].map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => runSim(p)}
+                            className="px-2 py-0.5 rounded-full bg-white border border-[#DEDCD4] hover:border-[#128C4A] text-[10.5px] text-[#55524B] cursor-pointer"
+                          >
+                            {p}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    chatHistory.map((m, i) => (
+                      <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+                        <div
+                          className={`max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11.5px] leading-snug whitespace-pre-wrap ${
+                            m.role === 'user'
+                              ? 'bg-[#171614] text-white rounded-br-none'
+                              : m.role === 'error'
+                                ? 'bg-red-50 border border-red-200 text-red-700 flex items-center gap-1'
+                                : 'bg-[#EDF9F2] border border-[#CBEFD9] text-[#171614] rounded-bl-none'
+                          }`}
+                        >
+                          {m.role === 'error' && <AlertCircle className="w-3 h-3 shrink-0" />}
+                          <span>{m.text}</span>
+                        </div>
+                        {m.meta && (
+                          <span className="text-[9.5px] font-mono text-[#9A968C] mt-0.5 px-0.5">
+                            {m.meta}
+                          </span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                  {testing && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-[#EAE8E1] text-[11px] text-[#66635B]">
+                      <Loader2 className="w-3 h-3 animate-spin text-[#128C4A]" />
+                      <span>Thinking...</span>
+                    </div>
+                  )}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    runSim(testInput);
+                  }}
+                  className="p-2 bg-white border-t border-[#EAE8E1] flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={testInput}
+                    onChange={(e) => setTestInput(e.target.value)}
+                    placeholder="Type a test message..."
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#DEDCD4] focus:border-[#171614] focus:bg-white text-[11.5px] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={testing || !testInput.trim()}
+                    className="p-1.5 rounded-lg bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white cursor-pointer"
+                    title="Send"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ADD SYSTEM PROMPT / MODULE MODAL */}
+      {showAddModal && (
+        <div
+          onClick={() => setShowAddModal(false)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white rounded-2xl border border-[#DEDCD4] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+          >
+            <div className="px-5 py-3.5 border-b border-[#EFECE4] flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-[#171614]">Add System Prompt Module to Wapp AI</h3>
+                <p className="text-[11.5px] text-[#7D7A72]">
+                  Attach ready-made AI behaviors or write your own custom prompt block
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-lg hover:bg-[#FAF9F6] text-[#66635B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5">
+              {/* Custom System Prompt Block Builder */}
+              <form
+                onSubmit={attachCustomPromptModule}
+                className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] space-y-2.5"
+              >
+                <div className="text-xs font-semibold text-[#171614] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#128C4A]" />
+                  Write Custom System Prompt Block
+                </div>
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Block title (e.g. Discount Rules, Tone Guide, Booking Policy)"
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-[#D4D1C8] text-xs outline-none focus:border-[#171614]"
+                />
+                <textarea
+                  rows={2}
+                  value={customRule}
+                  onChange={(e) => setCustomRule(e.target.value)}
+                  placeholder="Exact instruction for Wapp AI..."
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-[#D4D1C8] text-xs outline-none resize-none focus:border-[#171614]"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={!customName.trim() || !customRule.trim()}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    + Attach Prompt Block
                   </button>
                 </div>
+              </form>
 
-                {/* Inline Custom Module Designer */}
-                {showAddMod && (
-                  <form
-                    onSubmit={handleAddCustomModule}
-                    className="p-4 rounded-xl bg-[#FAF9F6] border border-[#DEDCD4] space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#171614] inline-flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#128C4A]" />
-                        Create Custom Wapp AI Module
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowAddMod(false)}
-                        className="text-[11px] text-[#7D7A72] hover:text-[#171614] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <input
-                        type="text"
-                        value={newModName}
-                        onChange={(e) => setNewModName(e.target.value)}
-                        placeholder="Module name (e.g. EMI Advisor)"
-                        className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#D4D1C8] text-xs outline-none focus:border-[#171614]"
-                      />
-                      <select
-                        value={newModCat}
-                        onChange={(e) => setNewModCat(e.target.value)}
-                        className="px-3 py-2 rounded-xl bg-white border border-[#D4D1C8] text-xs outline-none"
-                      >
-                        {MODULE_CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={newModRule}
-                      onChange={(e) => setNewModRule(e.target.value)}
-                      placeholder="Describe the exact rule/behavior for this module..."
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#D4D1C8] text-xs outline-none resize-none focus:border-[#171614]"
-                    />
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={!newModName.trim() || !newModRule.trim()}
-                        className="px-4 py-1.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Add Module
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {/* Category Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  {MODULE_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setModCategory(cat)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap cursor-pointer border transition-colors ${
-                        modCategory === cat
-                          ? 'bg-[#171614] text-white border-[#171614]'
-                          : 'bg-[#FAF9F6] text-[#66635B] border-[#EAE8E1] hover:text-[#171614]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+              {/* Built-in Prompt Modules Library */}
+              <div className="space-y-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#9A968C] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={modSearch}
+                    onChange={(e) => setModSearch(e.target.value)}
+                    placeholder="Search ready-made prompt modules..."
+                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs outline-none focus:border-[#171614] focus:bg-white"
+                  />
                 </div>
 
-                {/* Modules Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[460px] overflow-y-auto pr-0.5">
-                  {filteredModules.map((mod) => {
-                    const isOn = mod.isCustom
-                      ? mod.enabled !== false
-                      : enabledModuleIds.includes(mod.id);
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {filteredModalModules.map((mod) => {
+                    const already = attachedModules.some((m) => m.id === mod.id);
                     return (
-                      <div
+                      <button
                         key={mod.id}
-                        onClick={() =>
-                          mod.isCustom ? toggleCustomModule(mod.id) : toggleBuiltinModule(mod.id)
-                        }
-                        className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                          isOn
+                        type="button"
+                        onClick={() => attachBuiltin(mod)}
+                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                          already
                             ? 'bg-[#EDF9F2] border-[#CBEFD9]'
-                            : 'bg-[#FAF9F6] border-[#EAE8E1] hover:border-[#D4D1C8]'
+                            : 'bg-white border-[#EAE8E1] hover:border-[#128C4A]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-semibold text-[#171614]">
-                                {mod.name}
-                              </span>
-                              <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/80 border border-black/5 text-[#66635B]">
-                                {mod.category}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#66635B] mt-1 leading-snug">
-                              {mod.desc}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            {mod.isCustom && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  deleteCustomModule(mod.id);
-                                }}
-                                className="p-1 rounded-lg text-[#8E8B82] hover:text-red-600 hover:bg-white cursor-pointer"
-                                title="Delete custom module"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            <span
-                              className={`w-5 h-5 rounded-full flex items-center justify-center border ${
-                                isOn
-                                  ? 'bg-[#128C4A] border-[#128C4A] text-white'
-                                  : 'bg-white border-[#CFCBC0] text-transparent'
-                              }`}
-                            >
-                              <Check className="w-3 h-3" />
-                            </span>
-                          </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#171614]">{mod.name}</span>
+                          <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#FAF9F6] text-[#66635B]">
+                            {already ? 'Added' : mod.category}
+                          </span>
                         </div>
-                      </div>
+                        <p className="text-[11px] text-[#66635B] mt-1 line-clamp-2 leading-snug">
+                          {mod.rule}
+                        </p>
+                      </button>
                     );
                   })}
                 </div>
               </div>
-            )}
-
-            {/* TAB 2: BOT PROMPT & ROLE */}
-            {activeTab === 'prompt' && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#171614] mb-1">
-                    Core instructions for Wapp AI
-                  </label>
-                  <p className="text-[11.5px] text-[#7D7A72] mb-2">
-                    Describe your business, tone, and how Wapp AI should respond. Your enabled modules are automatically attached.
-                  </p>
-                  <textarea
-                    rows={6}
-                    value={basePrompt}
-                    onChange={(e) => setBasePrompt(e.target.value)}
-                    placeholder="e.g. You are our WhatsApp assistant. Reply in 1-2 short lines using our product prices and FAQs..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-sm outline-none resize-none leading-relaxed"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-[#9A968C]">
-                    Quick role templates
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PERSONA_CHIPS.map((chip) => (
-                      <button
-                        key={chip.label}
-                        type="button"
-                        onClick={() => setBasePrompt(chip.prompt)}
-                        className="px-2.5 py-1 rounded-lg bg-[#FAF9F6] hover:bg-[#EDF9F2] border border-[#E3E0D7] hover:border-[#CBEFD9] text-xs font-medium text-[#55524B] hover:text-[#128C4A] transition-colors cursor-pointer"
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 3: FAQS & POLICIES */}
-            {activeTab === 'faqs' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#171614] mb-1">
-                    Business FAQs, timings &amp; store policies
-                  </label>
-                  <p className="text-[11.5px] text-[#7D7A72] mb-2">
-                    Paste timings, address, delivery terms, refund rules, and common Q&amp;As so Wapp AI answers accurately.
-                  </p>
-                  <textarea
-                    rows={8}
-                    value={faqs}
-                    onChange={(e) => setFaqs(e.target.value)}
-                    placeholder="Open Mon-Sat 10 AM to 8 PM. Free delivery above ₹999. Cash on delivery & UPI accepted."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] focus:border-[#171614] focus:bg-white text-sm outline-none resize-none leading-relaxed"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: HUMAN HANDOVER */}
-            {activeTab === 'handover' && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-[#171614] mb-1">
-                    Pause AI &amp; alert team if customer says
-                  </label>
-                  <input
-                    type="text"
-                    value={handoverText}
-                    onChange={(e) => setHandoverText(e.target.value)}
-                    placeholder="human, agent, call me, manager"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none focus:border-[#171614] focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#171614] mb-1">
-                    Handover reply sent to customer
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={handoverMessage}
-                    onChange={(e) => setHandoverMessage(e.target.value)}
-                    placeholder="Connecting you to a live team member right now. Someone will reply shortly."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none resize-none focus:border-[#171614] focus:bg-white"
-                  />
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
-
-        {/* RIGHT 5 COLS: REDESIGNED CONTROL BOX FOR API KEY, BOT RULES & CATALOG */}
-        <form onSubmit={handleSave} className="xl:col-span-5 space-y-4">
-          {/* Card 1: Bot Status & Daily Limit */}
-          <div className="bg-white border border-[#DEDCD4] rounded-2xl p-4 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-[#128C4A]" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171614]">
-                  Bot Status &amp; Rules
-                </h3>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={enabled}
-                onClick={() => setEnabled((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
-                  enabled
-                    ? 'bg-[#EDF9F2] border-[#CBEFD9] text-[#128C4A]'
-                    : 'bg-[#FAF9F6] border-[#EAE8E1] text-[#66635B]'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${enabled ? 'bg-[#25D366]' : 'bg-[#B0AEA8]'}`} />
-                <span>{enabled ? 'Active' : 'Paused'}</span>
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#66635B]">Daily AI Replies</span>
-                <span className="font-mono font-semibold text-[#171614]">
-                  {usedToday} / {maxDailyReplies}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[#F0EFEA] overflow-hidden">
-                <div className="h-full rounded-full bg-[#128C4A]" style={{ width: `${Math.max(3, dailyPct)}%` }} />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <label className="text-xs text-[#55524B]">Daily reply cap</label>
-              <input
-                type="number"
-                min={10}
-                max={5000}
-                value={maxDailyReplies}
-                onChange={(e) => setMaxDailyReplies(e.target.value)}
-                className="w-28 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs font-mono text-right outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Card 2: AI Engine & Own API Key Box */}
-          <div className="bg-white border border-[#DEDCD4] rounded-2xl p-4 space-y-3.5">
-            <div className="flex items-center gap-2">
-              <Key className="w-4 h-4 text-[#171614]" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171614]">
-                AI Model &amp; API Key
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1]">
-              <button
-                type="button"
-                onClick={() => setBillingMode('managed')}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  billingMode === 'managed'
-                    ? 'bg-[#171614] text-white'
-                    : 'text-[#66635B] hover:text-[#171614]'
-                }`}
-              >
-                Whape AI
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingMode('byok')}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  billingMode === 'byok'
-                    ? 'bg-[#171614] text-white'
-                    : 'text-[#66635B] hover:text-[#171614]'
-                }`}
-              >
-                Own API Key
-              </button>
-            </div>
-
-            {billingMode === 'managed' ? (
-              <div className="space-y-2">
-                {MODELS.map((m) => {
-                  const sel = selectedModel === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setSelectedModel(m.id)}
-                      className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        sel
-                          ? 'border-[#128C4A] bg-[#EDF9F2]'
-                          : 'border-[#EAE8E1] bg-[#FAF9F6] hover:border-[#CFCBC0]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#171614]">{m.name}</div>
-                        <div className="text-[10.5px] text-[#66635B] truncate">{m.desc}</div>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-[#171614] shrink-0">
-                        {m.rate}
-                        <span className="font-normal text-[10px] text-[#7D7A72]">{m.unit}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <select
-                  value={byokProvider}
-                  onChange={(e) => setByokProvider(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs outline-none"
-                >
-                  {BYOK_PROVIDERS.map((p) => (
-                    <option key={p.id} value={p.id}>{p.label}</option>
-                  ))}
-                </select>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-medium text-[#55524B]">Secret Key</label>
-                    {hasCustomKey && (
-                      <button
-                        type="button"
-                        onClick={() => handleSave(null, { clearKey: true })}
-                        className="text-[11px] text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="password"
-                    value={apiKeyInput}
-                    onChange={(e) => setApiKeyInput(e.target.value)}
-                    placeholder={hasCustomKey ? `Saved (${keyMask})` : `Paste key (${activeByokObj.hint})`}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs font-mono outline-none focus:border-[#171614] focus:bg-white"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Card 3: Catalog Sync Box */}
-          <div className="bg-white border border-[#DEDCD4] rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-[#128C4A]" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#171614]">
-                  Product Catalog ({catalogCount})
-                </h3>
-              </div>
-              {onNavigate && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('crm')}
-                  className="text-[11px] font-medium text-[#128C4A] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                >
-                  Manage <ArrowUpRight className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <label className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] cursor-pointer">
-              <span className="text-xs font-medium text-[#171614]">
-                Sync catalog prices &amp; stock to Wapp AI
-              </span>
-              <input
-                type="checkbox"
-                checked={includeCatalog}
-                onChange={(e) => setIncludeCatalog(e.target.checked)}
-                className="accent-[#128C4A] w-4 h-4"
-              />
-            </label>
-
-            {catalogCount > 0 ? (
-              <div className="space-y-1.5 max-h-[140px] overflow-y-auto">
-                {products.slice(0, 6).map((p) => (
-                  <div
-                    key={p.id}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#F0EFEA] flex items-center justify-between text-xs"
-                  >
-                    <span className="font-medium text-[#171614] truncate">{p.name}</span>
-                    <span className="font-mono text-[11px] text-[#128C4A] font-semibold shrink-0 ml-2">
-                      {p.price}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[11px] text-[#7D7A72]">
-                No catalog items yet. Add products in CRM Chats → Products to let Wapp AI quote prices automatically.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{saving ? 'Saving Wapp AI...' : 'Save All Wapp AI Settings'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
+      )}
     </div>
   );
 }
