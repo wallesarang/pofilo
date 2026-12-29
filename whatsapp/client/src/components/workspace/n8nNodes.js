@@ -454,8 +454,18 @@ const CORE_NODES = [
     fields: ['text']
   }),
 
-  // ---- 6. E-COMMERCE & STORE (20) ----
-  defNode('product', 'Catalog Product', 'store', 'Send product photo, price & description from CRM', 'free', {
+  // ---- 6. E-COMMERCE & STORE (21) ----
+  defNode('send_catalog', 'Send Full Catalog (All Products)', 'store', 'Send all in-stock products as a numbered 1-2-3-4 catalog list', 'free', {
+    icon: Package,
+    defaultConfig: {
+      header: '*Our Product Catalog*',
+      footer: 'Reply with a product number (1, 2, 3...) to view full details & photo!',
+      inStockOnly: 'true',
+      includeImages: 'false',
+      interactiveSelect: 'true'
+    }
+  }),
+  defNode('product', 'Catalog Product', 'store', 'Send one or all products (photo, price & description) from CRM', 'free', {
     icon: Package,
     defaultConfig: { productId: '' }
   }),
@@ -1113,7 +1123,15 @@ export function summarizeStep(step, products) {
       return c.text || 'Write WhatsApp reply...';
     case 'payment':
       return `${c.amount || 'Amount'} ${c.upiId ? `· ${c.upiId}` : '· UPI / Link'}`;
+    case 'send_catalog': {
+      const list = (products || []).filter((p) => c.inStockOnly === 'false' || p.inStock !== false);
+      return list.length > 0 ? `All ${list.length} catalog product${list.length === 1 ? '' : 's'} (1-2-3-4 list)` : 'Sends all CRM catalog products';
+    }
     case 'product': {
+      if (c.productId === '__ALL__') {
+        const list = (products || []).filter((p) => p.inStock !== false);
+        return `All ${list.length} in-stock catalog products`;
+      }
       const prod = (products || []).find((p) => p.id === c.productId);
       return prod ? `${prod.name} (${prod.price})` : 'Pick a catalog product';
     }

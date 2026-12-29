@@ -219,3 +219,72 @@ func TestProMediaJPEGCompressionAndVideoReject(t *testing.T) {
 		t.Fatal("expected path traversal to be blocked")
 	}
 }
+
+func TestSendFullCatalogNodeAndSelection(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "catalog_test_user"
+	_, _ = mgr.SaveProduct(uid, Product{
+		Name:        "Standard Catering",
+		Price:       "₹499",
+		Description: "Full veg buffet per plate",
+		ImageURL:    "https://wapi.5araang.in/api/media/demo/img_1111111111.jpg",
+		InStock:     true,
+	})
+	_, _ = mgr.SaveProduct(uid, Product{
+		Name:        "Royal Banquet",
+		Price:       "₹999",
+		Description: "Live counters + desserts",
+		InStock:     true,
+	})
+	_, _ = mgr.SaveProduct(uid, Product{
+		Name:    "Sold Out Item",
+		Price:   "₹199",
+		InStock: false,
+	})
+
+	_, err := mgr.SaveAutomation(uid, Automation{
+		ID:          "auto_cat",
+		Name:        "Full Catalog Bot",
+		TriggerType: "keyword",
+		Keywords:    []string{"catalog"},
+		MatchMode:   "contains",
+		Enabled:     true,
+		Steps: []FlowStep{
+			{
+				ID:    "st_cat",
+				Type:  "send_catalog",
+				Title: "Send Full Catalog",
+				Config: map[string]any{
+					"header":            "*Our Menu*",
+					"inStockOnly":       "true",
+					"interactiveSelect": "true",
+				},
+			},
+			{
+				ID:    "st_done",
+				Type:  "reply",
+				Title: "Follow Up",
+				Config: map[string]any{
+					"text": "Reply ORDER to book {choice}!",
+				},
+			},
+		},
+		Edges: []FlowEdge{
+			{ID: "e1", Source: "trigger", SourceHandle: "out", Target: "st_cat"},
+			{ID: "e2", Source: "st_cat", SourceHandle: "out", Target: "st_done"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("upsert catalog automation failed: %v", err)
+	}
+
+	acts1, _ := mgr.RunIncomingWorkflow(uid, "919900001111@s.whatsapp.net", "919900001111", "Sarang", "catalog", false)
+	if len(acts1) != 1 || !strings.Contains(acts1[0].Text, "Standard Catering") || !strings.Contains(acts1[0].Text, "Royal Banquet") || strings.Contains(acts1[0].Text, "Sold Out Item") {
+		t.Fatalf("unexpected catalog list reply: %+v", acts1)
+	}
+
+	acts2, _ := mgr.RunIncomingWorkflow(uid, "919900001111@s.whatsapp.net", "919900001111", "Sarang", "2", false)
+	if len(acts2) < 2 || !strings.Contains(acts2[0].Text, "img_1111111111.jpg") || !strings.Contains(acts2[1].Text, "Standard Catering") {
+		t.Fatalf("expected product card + follow-up reply after selecting 2, got: %+v", acts2)
+	}
+}

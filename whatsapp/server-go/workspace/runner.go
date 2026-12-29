@@ -378,8 +378,149 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 			}
 			*pendingDelay = 0
 
+		case "send_catalog":
+			inStockOnly := cfgStr(cfg, "inStockOnly") != "false"
+			includeImages := cfgStr(cfg, "includeImages") == "true"
+			interactiveSelect := cfgStr(cfg, "interactiveSelect") != "false"
+			header := cfgStr(cfg, "header")
+			if header == "" {
+				header = "*Our Product Catalog*"
+			}
+			footer := cfgStr(cfg, "footer")
+			if footer == "" && interactiveSelect {
+				footer = "Reply with a product number (1, 2, 3...) to view full details & photo!"
+			}
+			var items []Product
+			for _, p := range crm.Products {
+				if inStockOnly && !p.InStock {
+					continue
+				}
+				items = append(items, p)
+			}
+			if len(items) == 0 {
+				actions = append(actions, ExecutionAction{
+					Type:       "reply",
+					Text:       "Our catalog is being updated right now. Please check back shortly!",
+					DelaySec:   *pendingDelay,
+					SourceName: auto.Name,
+				})
+				*pendingDelay = 0
+				break
+			}
+			var lines []string
+			lines = append(lines, interpolateVars(header, pushName, phone, lastAnswer, collected), "")
+			var menuOpts []ListMenuOption
+			var metaListItems []MetaInteractiveListItem
+			for idx, p := range items {
+				num := fmt.Sprintf("%d", idx+1)
+				line := fmt.Sprintf("*%s.* %s", num, p.Name)
+				if p.Price != "" {
+					line += " — " + p.Price
+				}
+				if p.Description != "" {
+					line += "\n   " + p.Description
+				}
+				if includeImages && p.ImageURL != "" {
+					line += "\n   " + p.ImageURL
+				}
+				lines = append(lines, line)
+
+				var card strings.Builder
+				card.WriteString(fmt.Sprintf("*%s*", p.Name))
+				if p.Price != "" {
+					card.WriteString(" — " + p.Price)
+				}
+				if p.Description != "" {
+					card.WriteString("\n" + p.Description)
+				}
+				if p.ImageURL != "" {
+					card.WriteString("\n" + p.ImageURL)
+				}
+				menuOpts = append(menuOpts, ListMenuOption{
+					Number:   num,
+					Label:    p.Name,
+					Keywords: p.Keyword,
+					Reply:    card.String(),
+					Handle:   fmt.Sprintf("opt-%d", idx),
+				})
+				if len(metaListItems) < 10 {
+					metaListItems = append(metaListItems, MetaInteractiveListItem{
+						ID:          num,
+						Title:       p.Name,
+						Description: p.Price,
+					})
+				}
+			}
+			if footer != "" {
+				lines = append(lines, "", interpolateVars(footer, pushName, phone, lastAnswer, collected))
+			}
+			actions = append(actions, ExecutionAction{
+				Type: "reply",
+				Text: strings.Join(lines, "\n"),
+				MetaPayload: &MetaCloudSendPayload{
+					Type:        "list",
+					Text:        interpolateVars(header, pushName, phone, lastAnswer, collected),
+					Footer:      interpolateVars(footer, pushName, phone, lastAnswer, collected),
+					ButtonLabel: "View Catalog",
+					ListItems:   metaListItems,
+				},
+				DelaySec:   *pendingDelay,
+				SourceName: auto.Name,
+			})
+			*pendingDelay = 0
+			if interactiveSelect && len(menuOpts) > 0 {
+				sessions[chatKey] = FlowSession{
+					ChatKey:       chatKey,
+					AutomationID:  auto.ID,
+					Automation:    auto.Name,
+					CurrentNodeID: st.ID,
+					NextStepIndex: stepIdx + 1,
+					WaitingType:   "list_menu",
+					WaitingLabel:  st.Title,
+					ConfirmText:   "Please reply with a product number from the catalog (e.g. 1, 2, 3).",
+					ListOptions:   menuOpts,
+					Collected:     collected,
+					UpdatedAt:     now,
+				}
+				m.saveSessionsLocked(dir, sessions)
+				return actions, true, true
+			}
+
 		case "product":
 			pid := cfgStr(cfg, "productId")
+			if pid == "__ALL__" {
+				var lines []string
+				lines = append(lines, "*Our Product Catalog*", "")
+				count := 0
+				for _, p := range crm.Products {
+					if !p.InStock {
+						continue
+					}
+					count++
+					line := fmt.Sprintf("*%d.* %s", count, p.Name)
+					if p.Price != "" {
+						line += " — " + p.Price
+					}
+					if p.Description != "" {
+						line += "\n   " + p.Description
+					}
+					if p.ImageURL != "" {
+						line += "\n   " + p.ImageURL
+					}
+					lines = append(lines, line)
+				}
+				if count == 0 {
+					lines = []string{"Our catalog is currently empty."}
+				}
+				actions = append(actions, ExecutionAction{
+					Type:       "reply",
+					Text:       strings.Join(lines, "\n"),
+					DelaySec:   *pendingDelay,
+					SourceName: auto.Name,
+				})
+				*pendingDelay = 0
+				break
+			}
 			for _, p := range crm.Products {
 				if p.ID == pid {
 					var sb strings.Builder

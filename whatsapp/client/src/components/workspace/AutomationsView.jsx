@@ -870,9 +870,48 @@ export default function AutomationsView({
         } else if (node.type === 'payment') {
           newBotBubbles.push({ text: `💳 Payment Request: ${c.amount || ''}\nUPI / Link: ${c.upiId || 'shop@upi'}\n${fmt(c.note)}`.trim() });
           queue.push(...findOutEdges(node.id, 'out'));
+        } else if (node.type === 'send_catalog') {
+          const items = products.filter((p) => c.inStockOnly === 'false' || p.inStock !== false);
+          if (items.length === 0) {
+            newBotBubbles.push({ text: '[Send Full Catalog — add products in CRM Chats → Products first]' });
+            queue.push(...findOutEdges(node.id, 'out'));
+          } else {
+            const lines = [
+              fmt(c.header || '*Our Product Catalog*'),
+              '',
+              ...items.map((p, i) => `*${i + 1}.* ${p.name}${p.price ? ` — ${p.price}` : ''}${p.description ? `\n   ${p.description}` : ''}${c.includeImages === 'true' && p.imageUrl ? `\n   ${p.imageUrl}` : ''}`),
+              ...(c.footer ? ['', fmt(c.footer)] : [])
+            ];
+            newBotBubbles.push({ text: lines.join('\n') });
+            if (c.interactiveSelect !== 'false') {
+              paused = true;
+              setTestWaitNode({
+                id: node.id,
+                type: 'list_menu',
+                config: {
+                  items: items.map((p, i) => ({
+                    id: `cat_${i}`,
+                    label: p.name,
+                    keywords: p.keyword || '',
+                    reply: `*${p.name}*${p.price ? ` — ${p.price}` : ''}${p.description ? `\n${p.description}` : ''}${p.imageUrl ? `\n${p.imageUrl}` : ''}`
+                  }))
+                }
+              });
+              break;
+            }
+            queue.push(...findOutEdges(node.id, 'out'));
+          }
         } else if (node.type === 'product') {
-          const prod = products.find((p) => p.id === c.productId);
-          newBotBubbles.push({ text: prod ? `*${prod.name}* — ${prod.price}` : '[Catalog Product — pick one in inspector]' });
+          if (c.productId === '__ALL__') {
+            const items = products.filter((p) => p.inStock !== false);
+            const txt = items.length > 0
+              ? ['*Our Product Catalog*', '', ...items.map((p, i) => `*${i + 1}.* ${p.name} — ${p.price}`)].join('\n')
+              : '[Catalog empty — add products in CRM Chats → Products]';
+            newBotBubbles.push({ text: txt });
+          } else {
+            const prod = products.find((p) => p.id === c.productId);
+            newBotBubbles.push({ text: prod ? `*${prod.name}* — ${prod.price}` : '[Catalog Product — pick one in inspector]' });
+          }
           queue.push(...findOutEdges(node.id, 'out'));
         } else if (node.type === 'tag') {
           newBotBubbles.push({ text: `🏷️ Tagged contact as "${c.tag || 'Lead'}" in CRM`, meta: true });
@@ -2284,6 +2323,62 @@ export default function AutomationsView({
                       </div>
                     )}
 
+                    {/* SEND FULL CATALOG (ALL PRODUCTS) */}
+                    {selectedStep.type === 'send_catalog' && (
+                      <div className="space-y-3">
+                        <div className="p-2.5 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] text-[11.5px] text-[#0F6E39]">
+                          <strong>{products.filter((p) => selectedStep.config.inStockOnly === 'false' || p.inStock !== false).length}</strong> catalog product{products.filter((p) => selectedStep.config.inStockOnly === 'false' || p.inStock !== false).length === 1 ? '' : 's'} will be sent automatically from <strong>CRM Chats → Products</strong>.
+                        </div>
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#55524B] mb-1">Catalog header</label>
+                          <input
+                            type="text"
+                            value={selectedStep.config.header ?? '*Our Product Catalog*'}
+                            onChange={(e) => updateStepConfig(selectedStep.id, { header: e.target.value })}
+                            placeholder="*Our Product Catalog*"
+                            className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#55524B] mb-1">Footer instruction</label>
+                          <input
+                            type="text"
+                            value={selectedStep.config.footer ?? 'Reply with a product number (1, 2, 3...) to view full details & photo!'}
+                            onChange={(e) => updateStepConfig(selectedStep.id, { footer: e.target.value })}
+                            placeholder="Reply 1, 2, 3 to pick a product"
+                            className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs outline-none"
+                          />
+                        </div>
+                        <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] cursor-pointer">
+                          <span className="text-[11.5px] text-[#171614] font-medium">Let customer reply 1, 2, 3 to pick item</span>
+                          <input
+                            type="checkbox"
+                            checked={selectedStep.config.interactiveSelect !== 'false'}
+                            onChange={(e) => updateStepConfig(selectedStep.id, { interactiveSelect: e.target.checked ? 'true' : 'false' })}
+                            className="accent-[#128C4A] w-4 h-4"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] cursor-pointer">
+                          <span className="text-[11.5px] text-[#171614] font-medium">In-stock products only</span>
+                          <input
+                            type="checkbox"
+                            checked={selectedStep.config.inStockOnly !== 'false'}
+                            onChange={(e) => updateStepConfig(selectedStep.id, { inStockOnly: e.target.checked ? 'true' : 'false' })}
+                            className="accent-[#128C4A] w-4 h-4"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] cursor-pointer">
+                          <span className="text-[11.5px] text-[#171614] font-medium">Show photo links inside list</span>
+                          <input
+                            type="checkbox"
+                            checked={selectedStep.config.includeImages === 'true'}
+                            onChange={(e) => updateStepConfig(selectedStep.id, { includeImages: e.target.checked ? 'true' : 'false' })}
+                            className="accent-[#128C4A] w-4 h-4"
+                          />
+                        </label>
+                      </div>
+                    )}
+
                     {/* CATALOG PRODUCT */}
                     {selectedStep.type === 'product' && (
                       <div>
@@ -2295,6 +2390,7 @@ export default function AutomationsView({
                             className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs outline-none"
                           >
                             <option value="">Select a product...</option>
+                            <option value="__ALL__">★ All In-Stock Products (Full Catalog · {products.filter((p) => p.inStock !== false).length})</option>
                             {products.map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name} — {p.price}
@@ -2555,7 +2651,7 @@ export default function AutomationsView({
                       'list_menu', 'meta_buttons', 'meta_cta', 'meta_template', 'reply', 'media', 'link_card',
                       'location', 'contact_card', 'create_ticket', 'handover', 'order_confirm', 'coupon',
                       'hours_check', 'save_sheet', 'webhook', 'feedback', 'jump_menu', 'ai_reply', 'ai_extract',
-                      'question', 'condition', 'payment', 'pay_razorpay', 'product', 'delay', 'tag', 'notify_team'
+                      'question', 'condition', 'payment', 'pay_razorpay', 'send_catalog', 'product', 'delay', 'tag', 'notify_team'
                     ].includes(selectedStep.type) && (() => {
                       const def = BLOCK_MAP[selectedStep.type];
                       const fields = def?.fields || Object.keys(selectedStep.config || {});
