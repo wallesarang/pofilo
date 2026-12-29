@@ -4,7 +4,8 @@ import {
   fetchMetaCloudConfig,
   connectMetaCloud,
   disconnectMetaCloud,
-  sendMetaCloudTest
+  sendMetaCloudTest,
+  clearMetaCloudLogs
 } from '../lib/workspaceApi';
 import {
   Smartphone,
@@ -23,7 +24,9 @@ import {
   KeyRound,
   MousePointerClick,
   ListOrdered,
-  Link2
+  Link2,
+  Terminal,
+  Trash2
 } from 'lucide-react';
 
 export default function DeviceConnectSection({ user, stats, onStatusChange, showToast }) {
@@ -50,7 +53,9 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
 
   // ---- META VERIFIED CLOUD API STATE ----
   const [metaCfg, setMetaCfg] = useState(null);
+  const [metaLogs, setMetaLogs] = useState([]);
   const [loadingMeta, setLoadingMeta] = useState(true);
+  const [refreshingLogs, setRefreshingLogs] = useState(false);
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [accessToken, setAccessToken] = useState('');
@@ -90,18 +95,26 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
     } catch { }
   };
 
+  const reloadMeta = async () => {
+    setRefreshingLogs(true);
+    const res = await fetchMetaCloudConfig();
+    setRefreshingLogs(false);
+    if (res.success && res.metaCloud) {
+      setMetaCfg(res.metaCloud);
+      setMetaLogs(res.logs || []);
+      if (res.metaCloud.phoneNumberId) setPhoneNumberId(res.metaCloud.phoneNumberId);
+      if (res.metaCloud.wabaId) setWabaId(res.metaCloud.wabaId);
+    }
+    setLoadingMeta(false);
+    return res;
+  };
+
   // Load initial QR status + Meta Cloud status ONCE on mount (NO constant background polling!)
   useEffect(() => {
     if (!user?.id && !user?.email) return;
     fetchDeviceStatus();
-    fetchMetaCloudConfig().then((res) => {
-      if (res.success && res.metaCloud) {
-        setMetaCfg(res.metaCloud);
-        if (res.metaCloud.phoneNumberId) setPhoneNumberId(res.metaCloud.phoneNumberId);
-        if (res.metaCloud.wabaId) setWabaId(res.metaCloud.wabaId);
-        if (res.metaCloud.connected) setModeTab('meta');
-      }
-      setLoadingMeta(false);
+    reloadMeta().then((res) => {
+      if (res?.success && res?.metaCloud?.connected) setModeTab('meta');
     });
   }, [user?.id]);
 
@@ -221,6 +234,7 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
     } else {
       setMetaError(res.error || 'Could not verify Meta Cloud API credentials.');
     }
+    reloadMeta();
   };
 
   const handleDisconnectMeta = async () => {
@@ -267,6 +281,7 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
     } else {
       setTestFeedback({ ok: false, text: res.error || 'Send failed.' });
     }
+    reloadMeta();
   };
 
   const copyText = (val, key) => {
@@ -765,6 +780,81 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
                 </form>
               </div>
             </div>
+          </div>
+
+          {/* 3. LIVE META CLOUD API DIAGNOSTICS & WEBHOOK LOG */}
+          <div className="rounded-2xl bg-white border border-[#EAE8E1] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#F0EFEA] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Terminal className="w-4 h-4 text-[#128C4A]" />
+                <h4 className="text-sm font-semibold text-[#171614]">Live Meta Cloud API Log</h4>
+                <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-[#F3F2EE] text-[#66635B]">
+                  {metaLogs.length} events
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={refreshingLogs}
+                  onClick={reloadMeta}
+                  className="px-3 py-1.5 rounded-lg bg-[#FAF9F6] hover:bg-[#EAE8E1] border border-[#EAE8E1] text-xs font-medium text-[#171614] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${refreshingLogs ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                {metaLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await clearMetaCloudLogs();
+                      setMetaLogs([]);
+                      if (showToast) showToast('Meta Cloud logs cleared');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-xs text-red-600 hover:bg-red-50 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {metaLogs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#7D7A72]">
+                No Meta API events recorded yet. Verify credentials, send a test message, or trigger your Meta webhook to see live status &amp; error logs here.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#F3F2EE] max-h-72 overflow-y-auto font-mono text-[11.5px]">
+                {metaLogs.map((logItem) => (
+                  <div key={logItem.id} className="px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#FCFBF9]">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 mt-0.5 ${
+                          logItem.status === 'ok'
+                            ? 'bg-[#EDF9F2] text-[#128C4A]'
+                            : 'bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {logItem.status === 'ok' ? 'OK' : 'ERR'}
+                        {logItem.httpCode ? ` ${logItem.httpCode}` : ''}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#F3F2EE] text-[#42403B] text-[10px] uppercase shrink-0 mt-0.5">
+                        {logItem.event}
+                      </span>
+                      <div className="min-w-0 break-words text-[#171614]">
+                        {logItem.target && (
+                          <span className="text-[#66635B] mr-1.5">[{logItem.target}]</span>
+                        )}
+                        <span>{logItem.detail}</span>
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-[#9A968C] shrink-0">
+                      {logItem.timestamp ? new Date(logItem.timestamp).toLocaleString() : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

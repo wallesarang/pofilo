@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Sparkles,
   X,
   Send,
   Loader2,
@@ -15,8 +14,7 @@ import {
   Table2,
   ExternalLink,
   ChevronDown,
-  ChevronUp,
-  Database
+  ChevronUp
 } from 'lucide-react';
 import {
   runWorkspaceCopilot,
@@ -24,25 +22,38 @@ import {
   clearWorkspaceAIMemory
 } from '../../lib/workspaceApi';
 
+// Custom sleek Whape AI emblem icon
+function WhapeAiIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 2.5L14.4 9.1L21 11.5L14.4 13.9L12 20.5L9.6 13.9L3 11.5L9.6 9.1L12 2.5Z"
+        fill="currentColor"
+      />
+      <circle cx="19" cy="5" r="1.5" fill="currentColor" opacity="0.7" />
+    </svg>
+  );
+}
+
 const QUICK_PROMPTS = [
-  'I run a catering service — build my custom WhatsApp CRM, tailored Google Sheet columns for events/menus/guests/leads, and intake automations',
-  'Create a complete WhatsApp booking & client tracking module for a service business with custom Google Sheet tabs',
-  'Build an order capture & payment follow-up automation module with custom sheet columns for my store',
-  'Design a lead qualification & support ticket CRM module on WhatsApp synced to Google Sheets'
+  'I run a catering service — create custom Google Sheet columns and WhatsApp booking & lead flows',
+  'Build a 1-2-3-4 WhatsApp menu bot for my business with prices and inquiry capture',
+  'Set up an order intake & customer tracking flow synced to Google Sheets',
+  'Create a lead qualification & support flow on WhatsApp'
 ];
 
 const KIND_LABELS = {
-  whatsapp: 'WhatsApp Flow',
+  whatsapp: 'Automation',
   telegram: 'Telegram',
-  sheet: 'Google Sheet',
+  sheet: 'Sheet',
   product: 'Catalog',
-  ai: 'AI Persona'
+  ai: 'AI'
 };
 
 const INITIAL_MSG = {
   role: 'assistant',
   content:
-    'Tell me about your business in plain words. I will index your workspace context, design unique CRM modules & custom Google Sheet columns specifically for your business, generate runnable module code, and build your WhatsApp automations automatically — free.',
+    'Hi! Describe your business or what you want to automate. I will create your custom Google Sheet tabs, columns, and WhatsApp automations right away.',
   created: []
 };
 
@@ -61,7 +72,7 @@ function ModuleCodeCard({ moduleCode, blueprintJson }) {
   };
 
   return (
-    <div className="mt-2 w-full max-w-[94%] rounded-xl bg-[#171614] text-white border border-[#2C2A26] overflow-hidden">
+    <div className="mt-2 w-full rounded-xl bg-[#171614] text-white border border-[#2C2A26] overflow-hidden">
       <div className="px-3 py-2 flex items-center justify-between gap-2 bg-[#1F1E1B]">
         <button
           type="button"
@@ -69,7 +80,7 @@ function ModuleCodeCard({ moduleCode, blueprintJson }) {
           className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/90 hover:text-white cursor-pointer"
         >
           <Code2 className="w-3.5 h-3.5 text-[#25D366]" />
-          <span>Generated Module Code</span>
+          <span>View Code</span>
           {expanded ? <ChevronUp className="w-3.5 h-3.5 text-white/60" /> : <ChevronDown className="w-3.5 h-3.5 text-white/60" />}
         </button>
 
@@ -81,14 +92,14 @@ function ModuleCodeCard({ moduleCode, blueprintJson }) {
                 onClick={() => setTab('script')}
                 className={`px-2 py-0.5 rounded cursor-pointer ${tab === 'script' ? 'bg-[#25D366] text-[#171614] font-semibold' : 'text-white/65'}`}
               >
-                Apps Script
+                Script
               </button>
               <button
                 type="button"
                 onClick={() => setTab('json')}
                 className={`px-2 py-0.5 rounded cursor-pointer ${tab === 'json' ? 'bg-[#25D366] text-[#171614] font-semibold' : 'text-white/65'}`}
               >
-                JSON Schema
+                JSON
               </button>
             </div>
           )}
@@ -104,7 +115,7 @@ function ModuleCodeCard({ moduleCode, blueprintJson }) {
       </div>
 
       {expanded && (
-        <pre className="p-3 text-[10.5px] font-mono leading-relaxed text-[#E5E3DC] overflow-x-auto max-h-56">
+        <pre className="p-3 text-[10.5px] font-mono leading-relaxed text-[#E5E3DC] overflow-x-auto max-h-52">
           <code>{activeText}</code>
         </pre>
       )}
@@ -160,26 +171,24 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
         {
           role: 'assistant',
           content: c.reply,
-          agents: c.agents || [],
           created,
           modules: c.modules || [],
           spreadsheetUrl: c.spreadsheetUrl || '',
           moduleCode: c.moduleCode || '',
-          blueprintJson: c.blueprintJson || '',
-          rag: c.rag || null
+          blueprintJson: c.blueprintJson || ''
         }
       ]);
       loadMemory();
       if (onWorkspaceMutated) onWorkspaceMutated();
       if (created.length > 0 && showToast) {
-        showToast(`AI Architect built ${created.length} module item(s)`);
+        showToast(`Whape AI created ${created.length} item(s)`);
       }
     } else {
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: res.error || 'Something went wrong. Please try again.',
+          content: res.error || 'Could not reach Whape AI right now. Please try again.',
           isError: true,
           created: []
         }
@@ -196,27 +205,24 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
     <>
       {/* CHAT PANEL */}
       {open && (
-        <div className="fixed bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[460px] h-[600px] max-h-[82vh] bg-white border border-[#DEDCD4] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-20 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] h-[560px] max-h-[80vh] bg-white border border-[#DEDCD4] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
-          <div className="px-4 py-3.5 bg-[#171614] text-white flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#128C4A] flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-white" />
+          <div className="px-4 py-3 bg-[#171614] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#25D366] to-[#128C4A] flex items-center justify-center shrink-0 shadow-xs">
+                <WhapeAiIcon className="w-4 h-4 text-[#171614]" />
               </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold leading-tight">Whape AI Architect</span>
-                  <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#25D366]/20 text-[#25D366] font-semibold">
-                    Free
-                  </span>
-                </div>
-                <div className="text-[11px] text-white/65">RAG Context · Custom Sheet Modules · n8n Flows</div>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-semibold tracking-tight truncate">Whape AI</span>
+                <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#25D366]/20 text-[#25D366] font-semibold">
+                  Free
+                </span>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                title="Indexed Memory (max 1 MB)"
+                title="Saved Memory"
                 onClick={() => setShowMemory((v) => !v)}
                 className={`px-2 py-1 rounded-lg text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   showMemory ? 'bg-[#128C4A] text-white' : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -244,26 +250,26 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
             </div>
           </div>
 
-          {/* Persistent 1 MB Memory Drawer (toggleable) */}
+          {/* Memory Drawer */}
           {showMemory && (
-            <div className="p-3.5 bg-[#FAF9F6] border-b border-[#EAE8E1] max-h-56 overflow-y-auto space-y-2.5 shrink-0">
+            <div className="p-3.5 bg-[#FAF9F6] border-b border-[#EAE8E1] max-h-48 overflow-y-auto space-y-2 shrink-0">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-semibold text-[#171614] flex items-center gap-1.5">
                   <Brain className="w-3.5 h-3.5 text-[#128C4A]" />
-                  <span>Indexed Workspace Memory</span>
+                  <span>Saved Context</span>
                   <span className="font-mono text-[10px] text-[#7D7A72]">
-                    ({((memory?.usedBytes || 0) / 1024).toFixed(1)} KB / 1 MB)
+                    ({((memory?.usedBytes || 0) / 1024).toFixed(1)} KB)
                   </span>
                 </div>
                 {(memory?.entries?.length || 0) > 0 && (
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!confirm('Clear saved AI Architect memory?')) return;
+                      if (!confirm('Clear saved Whape AI memory?')) return;
                       const res = await clearWorkspaceAIMemory();
                       if (res.success && res.memory) {
                         setMemory(res.memory);
-                        if (showToast) showToast('AI memory cleared');
+                        if (showToast) showToast('Memory cleared');
                       }
                     }}
                     className="text-[10.5px] text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
@@ -276,19 +282,14 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
 
               {(memory?.entries?.length || 0) === 0 ? (
                 <p className="text-[11px] text-[#7D7A72]">
-                  Every business module, Google Sheet schema, and automation you build is automatically indexed here for RAG retrieval.
+                  Nothing saved yet. Every flow and sheet you build is remembered automatically.
                 </p>
               ) : (
                 <div className="space-y-1.5">
                   {memory.entries.map((entry) => (
                     <div key={entry.id} className="p-2 rounded-lg bg-white border border-[#EAE8E1] text-[11px] space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#171614] truncate">{entry.userPrompt}</span>
-                        <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EDF9F2] text-[#128C4A] shrink-0">
-                          {entry.platform}
-                        </span>
-                      </div>
-                      <div className="text-[#66635B]">{entry.summary}</div>
+                      <div className="font-semibold text-[#171614] truncate">{entry.userPrompt}</div>
+                      <div className="text-[#66635B] truncate">{entry.summary}</div>
                     </div>
                   ))}
                 </div>
@@ -304,7 +305,7 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
                 className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words ${
                     m.role === 'user'
                       ? 'bg-[#171614] text-white rounded-br-sm'
                       : m.isError
@@ -315,39 +316,13 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
                   {m.content}
                 </div>
 
-                {/* Multi-Agent + RAG Trace */}
-                {Array.isArray(m.agents) && m.agents.length > 0 && (
-                  <div className="mt-2 w-full max-w-[94%] rounded-xl bg-white border border-[#EAE8E1] p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#7D7A72]">
-                        Architect Pipeline
-                      </span>
-                      {m.rag && (
-                        <span className="text-[10px] font-mono text-[#128C4A] bg-[#EDF9F2] px-1.5 py-0.5 rounded inline-flex items-center gap-1">
-                          <Database className="w-2.5 h-2.5" />
-                          RAG: {m.rag.indexedCount || 0} indexed
-                        </span>
-                      )}
-                    </div>
-                    {m.agents.map((ag, ai) => (
-                      <div key={ai} className="flex items-start gap-2 text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#128C4A] mt-1.5 shrink-0" />
-                        <div className="min-w-0">
-                          <span className="font-semibold text-[#171614]">{ag.agent}:</span>{' '}
-                          <span className="text-[#66635B]">{ag.detail}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Custom Business Google Sheet Modules Designed by Architect */}
+                {/* Generated Google Sheet Tabs */}
                 {Array.isArray(m.modules) && m.modules.length > 0 && (
-                  <div className="mt-2 w-full max-w-[94%] rounded-xl bg-white border border-[#DEDCD4] p-3 space-y-2">
+                  <div className="mt-2 w-full rounded-xl bg-white border border-[#DEDCD4] p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171614]">
                         <Table2 className="w-3.5 h-3.5 text-[#0F9D58]" />
-                        <span>Custom Google Sheet Modules</span>
+                        <span>Google Sheet Tabs</span>
                       </div>
                       {m.spreadsheetUrl ? (
                         <a
@@ -379,22 +354,19 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
                       {m.modules.map((mod, mi) => (
                         <div key={mi} className="p-2 rounded-lg bg-[#FAF9F6] border border-[#EAE8E1] space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11.5px] font-semibold text-[#171614]">{mod.tabName}</span>
+                            <span className="text-[11.5px] font-semibold text-[#171614] truncate">{mod.tabName}</span>
                             <span
-                              className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded ${
+                              className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
                                 mod.provisioned
                                   ? 'bg-[#EDF9F2] text-[#0F9D58]'
                                   : 'bg-amber-50 text-amber-700'
                               }`}
                             >
-                              {mod.provisioned ? 'Live in Sheet' : 'Ready on Connect'}
+                              {mod.provisioned ? 'Created' : 'Ready'}
                             </span>
                           </div>
-                          {mod.description && (
-                            <p className="text-[10.5px] text-[#66635B]">{mod.description}</p>
-                          )}
                           {Array.isArray(mod.columns) && mod.columns.length > 0 && (
-                            <div className="flex flex-wrap gap-1 pt-0.5">
+                            <div className="flex flex-wrap gap-1">
                               {mod.columns.map((col, ci) => (
                                 <span
                                   key={ci}
@@ -411,14 +383,14 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
                   </div>
                 )}
 
-                {/* Inspectable Runnable Module Code (Apps Script + JSON Schema) */}
+                {/* Code Block */}
                 {(m.moduleCode || m.blueprintJson) && (
                   <ModuleCodeCard moduleCode={m.moduleCode} blueprintJson={m.blueprintJson} />
                 )}
 
-                {/* Created Items Cards */}
+                {/* Created Items */}
                 {Array.isArray(m.created) && m.created.length > 0 && (
-                  <div className="mt-2 w-full max-w-[94%] space-y-1.5">
+                  <div className="mt-2 w-full space-y-1.5">
                     {m.created.map((item, ci) => (
                       <div
                         key={ci}
@@ -465,14 +437,13 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
             {sending && (
               <div className="flex items-center gap-2 text-xs text-[#66635B] bg-white border border-[#EAE8E1] rounded-2xl px-3.5 py-2.5 w-fit">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#128C4A]" />
-                <span>Indexing RAG context, designing modules &amp; building flows...</span>
+                <span>Whape AI is building...</span>
               </div>
             )}
 
-            {/* Quick starters on first open */}
             {messages.length === 1 && !sending && (
               <div className="pt-1 space-y-1.5">
-                <div className="text-[10.5px] font-mono uppercase text-[#9A968C]">Describe any business</div>
+                <div className="text-[10.5px] font-mono uppercase text-[#9A968C]">Try asking</div>
                 <div className="flex flex-col gap-1.5">
                   {QUICK_PROMPTS.map((q) => (
                     <button
@@ -497,8 +468,8 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={sending}
-              placeholder="Describe your business & CRM modules..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#F6F5F0] border border-[#DEDCD4] focus:border-[#171614] focus:bg-white text-xs outline-none"
+              placeholder="Ask Whape AI to build anything..."
+              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#F6F5F0] border border-[#DEDCD4] focus:border-[#171614] focus:bg-white text-xs outline-none"
             />
             <button
               type="submit"
@@ -515,12 +486,12 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-6 right-4 sm:right-6 z-50 h-13 px-4 rounded-full bg-[#171614] hover:bg-[#2B2A27] text-white shadow-xl border border-white/10 inline-flex items-center gap-2.5 cursor-pointer transition-transform active:scale-95"
+        className="fixed bottom-5 right-4 sm:right-6 z-50 h-11 px-4 rounded-full bg-[#171614] hover:bg-[#2B2A27] text-white shadow-xl border border-white/10 inline-flex items-center gap-2 cursor-pointer transition-all active:scale-95"
       >
-        <span className="w-7 h-7 rounded-full bg-[#128C4A] flex items-center justify-center">
-          <Sparkles className="w-3.5 h-3.5 text-white" />
+        <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#25D366] to-[#128C4A] flex items-center justify-center shrink-0">
+          <WhapeAiIcon className="w-3.5 h-3.5 text-[#171614]" />
         </span>
-        <span className="text-xs font-semibold pr-1">AI Architect</span>
+        <span className="text-xs font-semibold tracking-tight pr-0.5">Whape AI</span>
       </button>
     </>
   );

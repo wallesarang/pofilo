@@ -544,6 +544,11 @@ func main() {
 			log.Printf("[WS %s] Auto-reply rate limited for %s (anti-loop guard)", userID, replyTarget)
 			return
 		}
+		// If a human agent took over this chat in CRM Chats, pause ALL bot & AI auto-replies
+		_, handoverPaused := wsMgr.GetContactHistoryAndHandover(userID, replyTarget, phone)
+		if handoverPaused {
+			return
+		}
 		actions, matchedName := wsMgr.RunIncomingWorkflow(userID, replyTarget, phone, pushName, text, isNew)
 
 		preStats, statsErr := database.GetUserStats(userID, true)
@@ -1508,7 +1513,16 @@ func main() {
 			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"success": true, "metaCloud": mc.Safe(metaWebhookURL)})
+		writeJSON(w, 200, map[string]any{
+			"success":   true,
+			"metaCloud": mc.Safe(metaWebhookURL),
+			"logs":      wsMgr.GetMetaCloudLogs(uid),
+		})
+	}))
+
+	mux.HandleFunc("DELETE /api/workspace/meta-cloud/logs", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		wsMgr.ClearMetaCloudLogs(fmt.Sprint(c["id"]))
+		writeJSON(w, 200, map[string]any{"success": true, "logs": []any{}})
 	}))
 
 	mux.HandleFunc("POST /api/workspace/meta-cloud/connect", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
@@ -1565,7 +1579,8 @@ func main() {
 		token := r.URL.Query().Get("hub.verify_token")
 		challenge := r.URL.Query().Get("hub.challenge")
 		if mode == "subscribe" && challenge != "" {
-			if _, ok := wsMgr.FindUserByMetaWebhookVerifyToken(token); ok {
+			if uid, ok := wsMgr.FindUserByMetaWebhookVerifyToken(token); ok {
+				wsMgr.AppendMetaCloudLog(uid, "webhook_verify", "ok", 200, "Meta Webhook", "Webhook verification challenge succeeded")
 				w.Header().Set("Content-Type", "text/plain")
 				w.WriteHeader(200)
 				_, _ = w.Write([]byte(challenge))
@@ -1630,6 +1645,7 @@ func main() {
 				}
 				if !workspace.VerifyMetaCloudSignature(rawBody, sigHeader, mcCfg.AppSecret) {
 					log.Printf("[Meta Cloud %s] Rejected webhook with invalid signature", uid)
+					wsMgr.AppendMetaCloudLog(uid, "webhook_err", "error", 403, pid, "Rejected incoming webhook: invalid X-Hub-Signature-256")
 					continue
 				}
 				nameByWa := map[string]string{}
@@ -1658,6 +1674,7 @@ func main() {
 					}
 					wsMgr.IncrementMetaCloudReceived(uid)
 					pushName := nameByWa[msg.From]
+					wsMgr.AppendMetaCloudLog(uid, "webhook_in", "ok", 200, "+"+msg.From, fmt.Sprintf("Inbound %s from %s: %s", msg.Type, pushName, text))
 					go waMgr.OnIncomingMessage(uid, msg.From+"@s.whatsapp.net", msg.From, pushName, text)
 				}
 			}
@@ -1796,11 +1813,11 @@ func main() {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Recipient phone and message are required."})
 			return
 		}
-		if !waMgr.HasUserSession(uid) {
+		if !hasAnyWhatsApp(uid) {
 			writeJSON(w, 403, map[string]any{
 				"success": false,
 				"code":    "OWN_WHATSAPP_REQUIRED",
-				"error":   "Connect your Personal WhatsApp or WhatsApp Business first.",
+				"error":   "Connect WhatsApp (QR or Meta Cloud API) first.",
 			})
 			return
 		}
@@ -1934,11 +1951,11 @@ func main() {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Valid phone and message required"})
 			return
 		}
-		if !waMgr.HasUserSession(uid) {
+		if !hasAnyWhatsApp(uid) {
 			writeJSON(w, 403, map[string]any{
 				"success": false,
 				"code":    "OWN_WHATSAPP_REQUIRED",
-				"error":   "CRM Chats require your Personal WhatsApp or WhatsApp Business.",
+				"error":   "Connect WhatsApp (QR or Meta Cloud API) to send CRM replies.",
 			})
 			return
 		}
@@ -1966,12 +1983,13 @@ func main() {
 	mux.HandleFunc("POST /api/workspace/broadcasts", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
 		uid := fmt.Sprint(c["id"])
 		var body struct {
-			Name              string `json:"name"`
-			Message           string `json:"message"`
-			AudienceTag       string `json:"audienceTag"`
-			IncludeStopFooter bool   `json:"includeStopFooter"`
-			DailyLimit        int    `json:"dailyLimit"`
-			SendNow           bool   `json:"sendNow"`
+			Name              string   `json:"name"`
+			Message           string   `json:"message"`
+			AudienceTag       string   `json:"audienceTag"`
+			CustomPhones      []string `json:"customPhones"`
+			IncludeStopFooter bool     `json:"includeStopFooter"`
+			DailyLimit        int      `json:"dailyLimit"`
+			SendNow           bool     `json:"sendNow"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
@@ -1991,27 +2009,50 @@ func main() {
 			body.AudienceTag = "all"
 		}
 		maxAllowed := body.DailyLimit
-		if body.SendNow && !waMgr.HasUserSession(uid) {
+		if body.SendNow && !hasAnyWhatsApp(uid) {
 			writeJSON(w, 403, map[string]any{
 				"success": false,
 				"code":    "OWN_WHATSAPP_REQUIRED",
-				"error":   "Broadcasts require your Personal WhatsApp or WhatsApp Business.",
+				"error":   "Connect WhatsApp (QR or Meta Cloud API) to send broadcasts.",
 			})
 			return
 		}
 		crm, _ := wsMgr.GetCRM(uid)
 		var recipients []workspace.CRMContact
-		for _, ct := range crm.Contacts {
-			if !ct.OptedIn || ct.Unsubscribed {
-				continue
+		seenPhone := map[string]bool{}
+		if body.AudienceTag != "custom" {
+			for _, ct := range crm.Contacts {
+				if ct.Unsubscribed {
+					continue
+				}
+				if body.AudienceTag != "all" && !strings.EqualFold(ct.Tag, body.AudienceTag) {
+					continue
+				}
+				norm := workspace.NormalizePhone(ct.Phone)
+				if norm == "" || seenPhone[norm] {
+					continue
+				}
+				seenPhone[norm] = true
+				recipients = append(recipients, ct)
+				if len(recipients) >= maxAllowed {
+					break
+				}
 			}
-			if body.AudienceTag != "all" && !strings.EqualFold(ct.Tag, body.AudienceTag) {
-				continue
-			}
-			recipients = append(recipients, ct)
+		}
+		for _, rawP := range body.CustomPhones {
 			if len(recipients) >= maxAllowed {
 				break
 			}
+			norm := workspace.NormalizePhone(rawP)
+			if norm == "" || seenPhone[norm] {
+				continue
+			}
+			seenPhone[norm] = true
+			recipients = append(recipients, workspace.CRMContact{
+				Name:    norm,
+				Phone:   norm,
+				OptedIn: true,
+			})
 		}
 
 		finalText := strings.TrimSpace(body.Message)
@@ -2045,11 +2086,12 @@ func main() {
 			go func(bc workspace.BroadcastCampaign, targets []workspace.CRMContact) {
 				sent, failed := 0, 0
 				for _, ct := range targets {
-					if !waMgr.HasUserSession(uid) {
+					if !hasAnyWhatsApp(uid) {
 						failed++
 						continue
 					}
-					msgID, disp, _, sendErr := sendReserved(uid, ct.Phone, bc.Message, false, nil)
+					dest := wsMgr.ResolveReplyTarget(uid, ct.Phone)
+					msgID, disp, _, sendErr := sendReserved(uid, dest, bc.Message, false, nil)
 					if sendErr != nil {
 						failed++
 						database.LogMessage(uid, ct.Phone, bc.Message, "failed", "", sendErr.Error())
@@ -2069,6 +2111,12 @@ func main() {
 					bc.Status = "failed"
 				}
 				_, _ = wsMgr.SaveBroadcast(uid, bc)
+				eventBroker.Publish(uid, "broadcast_updated", map[string]any{
+					"id":     bc.ID,
+					"status": bc.Status,
+					"sent":   sent,
+					"failed": failed,
+				})
 			}(saved, recipients)
 		}
 
@@ -2109,7 +2157,16 @@ func main() {
 		writeJSON(w, 200, map[string]any{"success": true})
 	}))
 
-	// Communities
+	// Communities + Live WhatsApp Groups
+	mux.HandleFunc("GET /api/workspace/whatsapp/groups", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		groups, err := waMgr.ListUserGroups(fmt.Sprint(c["id"]))
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"success": false, "groups": []any{}, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "groups": groups})
+	}))
+
 	mux.HandleFunc("GET /api/workspace/community", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
 		items, err := wsMgr.ListCommunities(fmt.Sprint(c["id"]))
 		if err != nil {
@@ -2120,17 +2177,42 @@ func main() {
 	}))
 
 	mux.HandleFunc("POST /api/workspace/community", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
-		var body workspace.Community
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			workspace.Community
+			ParticipantPhones []string `json:"participantPhones"`
+			CreateOnWhatsApp  bool     `json:"createOnWhatsApp"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
 			return
 		}
-		saved, err := wsMgr.SaveCommunity(fmt.Sprint(c["id"]), body)
+		if strings.TrimSpace(body.Name) == "" {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Community name is required."})
+			return
+		}
+		comm := body.Community
+		warning := ""
+		// If creating a new community without an existing GroupJID and QR WhatsApp is connected, create a real WhatsApp Group!
+		if comm.ID == "" && strings.TrimSpace(comm.GroupJID) == "" && (body.CreateOnWhatsApp || len(body.ParticipantPhones) > 0) {
+			if grp, gErr := waMgr.CreateUserGroup(uid, comm.Name, comm.Description, body.ParticipantPhones); gErr == nil {
+				comm.GroupJID = grp.JID
+				if grp.InviteLink != "" {
+					comm.InviteLink = grp.InviteLink
+				}
+				if grp.MemberCount > 0 {
+					comm.MemberCount = grp.MemberCount
+				}
+			} else {
+				warning = "Saved in Whape, but WhatsApp group creation failed: " + gErr.Error()
+			}
+		}
+		saved, err := wsMgr.SaveCommunity(uid, comm)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"success": true, "community": saved})
+		writeJSON(w, 200, map[string]any{"success": true, "community": saved, "warning": warning})
 	}))
 
 	mux.HandleFunc("POST /api/workspace/community/{id}/announce", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
@@ -2146,11 +2228,11 @@ func main() {
 		}
 		reached := 0
 		if strings.TrimSpace(body.GroupJID) != "" {
-			if !waMgr.HasUserSession(uid) {
+			if !hasAnyWhatsApp(uid) {
 				writeJSON(w, 403, map[string]any{
 					"success": false,
 					"code":    "OWN_WHATSAPP_REQUIRED",
-					"error":   "Community announcements require your Personal WhatsApp or WhatsApp Business.",
+					"error":   "Connect WhatsApp (QR session) to post to a WhatsApp group.",
 				})
 				return
 			}

@@ -26,6 +26,7 @@ import (
 )
 
 var safeIDRegex = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+var digitsRegex = regexp.MustCompile(`\D`)
 
 func SanitizeID(raw string) string {
 	clean := safeIDRegex.ReplaceAllString(strings.TrimSpace(raw), "_")
@@ -612,4 +613,96 @@ func IsDisconnectedErr(err error) (*DisconnectedError, bool) {
 		return d, true
 	}
 	return nil, false
+}
+
+type GroupSummary struct {
+	JID          string `json:"jid"`
+	Name         string `json:"name"`
+	Topic        string `json:"topic,omitempty"`
+	MemberCount  int    `json:"memberCount"`
+	InviteLink   string `json:"inviteLink,omitempty"`
+}
+
+func (m *Manager) getReadyUserClient(userID string) (*whatsmeow.Client, error) {
+	safe := SanitizeID(userID)
+	if safe == "" {
+		return nil, fmt.Errorf("invalid user")
+	}
+	m.mu.RLock()
+	s := m.userSessions[safe]
+	m.mu.RUnlock()
+	if s == nil {
+		return nil, fmt.Errorf("QR WhatsApp session is not connected")
+	}
+	s.mu.RLock()
+	cli := s.client
+	ready := s.ready
+	s.mu.RUnlock()
+	if !ready || cli == nil || !cli.IsConnected() {
+		return nil, fmt.Errorf("QR WhatsApp session is not connected")
+	}
+	return cli, nil
+}
+
+func (m *Manager) ListUserGroups(userID string) ([]GroupSummary, error) {
+	cli, err := m.getReadyUserClient(userID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	groups, err := cli.GetJoinedGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]GroupSummary, 0, len(groups))
+	for _, g := range groups {
+		if g == nil {
+			continue
+		}
+		out = append(out, GroupSummary{
+			JID:         g.JID.String(),
+			Name:        g.Name,
+			Topic:       g.Topic,
+			MemberCount: len(g.Participants),
+		})
+	}
+	return out, nil
+}
+
+func (m *Manager) CreateUserGroup(userID, name, description string, participantPhones []string) (GroupSummary, error) {
+	cli, err := m.getReadyUserClient(userID)
+	if err != nil {
+		return GroupSummary{}, err
+	}
+	participants := make([]types.JID, 0, len(participantPhones))
+	for _, raw := range participantPhones {
+		digits := digitsRegex.ReplaceAllString(strings.TrimSpace(raw), "")
+		if len(digits) == 10 {
+			digits = "91" + digits
+		}
+		if len(digits) >= 7 {
+			participants = append(participants, types.NewJID(digits, types.DefaultUserServer))
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	info, err := cli.CreateGroup(ctx, whatsmeow.ReqCreateGroup{
+		Name:         strings.TrimSpace(name),
+		Participants: participants,
+	})
+	if err != nil {
+		return GroupSummary{}, err
+	}
+	if strings.TrimSpace(description) != "" {
+		_ = cli.SetGroupTopic(ctx, info.JID, "", "", strings.TrimSpace(description))
+	}
+	invite, _ := cli.GetGroupInviteLink(ctx, info.JID, false)
+	return GroupSummary{
+		JID:         info.JID.String(),
+		Name:        info.Name,
+		Topic:       strings.TrimSpace(description),
+		MemberCount: len(info.Participants),
+		InviteLink:  invite,
+	}, nil
 }

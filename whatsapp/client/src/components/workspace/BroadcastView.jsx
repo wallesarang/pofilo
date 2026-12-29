@@ -7,11 +7,14 @@ import {
   Users,
   CheckCircle2,
   AlertCircle,
-  Loader2
+  Loader2,
+  RefreshCw,
+  Phone
 } from 'lucide-react';
 import {
   createWorkspaceBroadcast,
-  deleteWorkspaceBroadcast
+  deleteWorkspaceBroadcast,
+  fetchWorkspaceOverview
 } from '../../lib/workspaceApi';
 
 export default function BroadcastView({
@@ -28,18 +31,34 @@ export default function BroadcastView({
 
   const [name, setName] = useState('');
   const [audienceTag, setAudienceTag] = useState('all');
+  const [customPhonesText, setCustomPhonesText] = useState('');
   const [message, setMessage] = useState('');
   const [includeStopFooter, setIncludeStopFooter] = useState(true);
   const [dailyLimit, setDailyLimit] = useState(defaultCap);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const parsedCustomPhones = customPhonesText
+    .split(/[\n,;]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.replace(/\D/g, '').length >= 7);
 
   const eligibleContacts = contacts.filter((c) => {
-    if (!c.optedIn || c.unsubscribed) return false;
+    if (c.unsubscribed) return false;
+    if (audienceTag === 'custom') return false;
     if (audienceTag !== 'all' && (c.tag || '').toLowerCase() !== audienceTag.toLowerCase()) return false;
     return true;
   });
+
   const unsubscribedCount = contacts.filter((c) => c.unsubscribed).length;
-  const targetCount = Math.min(eligibleContacts.length, Math.max(1, Number(dailyLimit) || 100));
+  const totalUniqueEstimate = (() => {
+    const set = new Set();
+    eligibleContacts.forEach((c) => set.add(String(c.phone || '').replace(/\D/g, '')));
+    parsedCustomPhones.forEach((p) => set.add(p.replace(/\D/g, '')));
+    return set.size;
+  })();
+  const targetCount = Math.min(totalUniqueEstimate, Math.max(1, Number(dailyLimit) || 100));
 
   const previewText = (() => {
     const trimmed = message.trim() || 'New weekend collection is now live! Reply CATALOG to see photos and prices.';
@@ -49,13 +68,24 @@ export default function BroadcastView({
     return trimmed;
   })();
 
+  const handleRefreshHistory = async () => {
+    setRefreshing(true);
+    const fresh = await fetchWorkspaceOverview(userId);
+    setRefreshing(false);
+    if (fresh) {
+      setWorkspace(fresh);
+      if (showToast) showToast('Broadcast statuses refreshed');
+    }
+  };
+
   const handleDispatch = async (sendNow) => {
+    setErrorMsg('');
     if (!message.trim()) {
-      if (showToast) showToast('Write a broadcast message first');
+      setErrorMsg('Write a broadcast message first.');
       return;
     }
-    if (sendNow && eligibleContacts.length === 0) {
-      if (showToast) showToast('Add opted-in customers in CRM Chats first');
+    if (sendNow && totalUniqueEstimate === 0) {
+      setErrorMsg('Add contacts in CRM Chats or paste at least one phone number below.');
       return;
     }
     setSubmitting(true);
@@ -63,20 +93,29 @@ export default function BroadcastView({
       name: name.trim(),
       message: message.trim(),
       audienceTag,
+      customPhones: parsedCustomPhones,
       includeStopFooter,
       dailyLimit: Number(dailyLimit) || 100,
       sendNow
     });
     setSubmitting(false);
     if (res.ok === false) {
+      setErrorMsg(res.error || 'Could not queue broadcast.');
       if (showToast) showToast(res.error || 'Could not queue broadcast');
       return;
     }
     setWorkspace(res.workspace);
     setName('');
     setMessage('');
+    setCustomPhonesText('');
     if (showToast) {
-      showToast(sendNow ? `Broadcast queued for ${targetCount} opted-in customer(s)` : 'Broadcast saved as draft');
+      showToast(sendNow ? `Broadcast sending to ${targetCount} recipient(s)` : 'Broadcast saved as draft');
+    }
+    if (sendNow) {
+      setTimeout(async () => {
+        const fresh = await fetchWorkspaceOverview(userId);
+        if (fresh) setWorkspace(fresh);
+      }, 3500);
     }
   };
 
@@ -94,13 +133,13 @@ export default function BroadcastView({
             Broadcast
           </h3>
           <p className="text-[13px] text-[#7D7A72]">
-            Message opted-in customers safely with preview, STOP unsubscribe, and daily caps.
+            Send campaigns to your CRM audience or pasted phone numbers with STOP unsubscribe &amp; anti-ban pacing.
           </p>
         </div>
 
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] text-xs text-[#128C4A] self-start">
           <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>{eligibleContacts.length} opted-in · {unsubscribedCount} skipped (STOP)</span>
+          <span>{totalUniqueEstimate} ready · {unsubscribedCount} skipped (STOP)</span>
         </div>
       </div>
 
@@ -123,20 +162,42 @@ export default function BroadcastView({
 
             <div>
               <label className="block text-[11.5px] font-medium text-[#66635B] mb-1.5">
-                Opted-in audience
+                Audience
               </label>
               <select
                 value={audienceTag}
                 onChange={(e) => setAudienceTag(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-[13.5px] outline-none"
               >
-                <option value="all">All opted-in customers ({contacts.filter((c) => c.optedIn && !c.unsubscribed).length})</option>
+                <option value="all">All CRM contacts ({contacts.filter((c) => !c.unsubscribed).length})</option>
                 <option value="VIP">VIP only</option>
                 <option value="Lead">Leads only</option>
                 <option value="Order">Recent orders</option>
                 <option value="Support">Support</option>
+                <option value="custom">Direct phone numbers only</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="flex items-center justify-between text-[11.5px] font-medium text-[#66635B] mb-1.5">
+              <span className="inline-flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-[#128C4A]" />
+                <span>Direct phone numbers (optional — comma or new line)</span>
+              </span>
+              {parsedCustomPhones.length > 0 && (
+                <span className="font-mono text-[10.5px] text-[#128C4A]">
+                  +{parsedCustomPhones.length} number{parsedCustomPhones.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </label>
+            <textarea
+              rows={2}
+              value={customPhonesText}
+              onChange={(e) => setCustomPhonesText(e.target.value)}
+              placeholder="+91 98765 43210, +91 91234 56789"
+              className="w-full px-3.5 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-xs font-mono outline-none resize-none"
+            />
           </div>
 
           <div>
@@ -147,7 +208,7 @@ export default function BroadcastView({
               rows={4}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write a concise update for customers who opted in..."
+              placeholder="Write your update for customers..."
               className="w-full px-3.5 py-3 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-[13.5px] outline-none resize-none leading-relaxed"
             />
           </div>
@@ -176,18 +237,25 @@ export default function BroadcastView({
             </div>
           </div>
 
-          {eligibleContacts.length === 0 && (
+          {errorMsg && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {totalUniqueEstimate === 0 && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] flex items-center justify-between gap-3 text-xs text-[#66635B]">
               <span className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-[#9A968C] shrink-0" />
-                No opted-in contacts yet.
+                Paste phone numbers above or add customers in CRM Chats.
               </span>
               <button
                 type="button"
                 onClick={() => onNavigate('crm')}
                 className="font-semibold text-[#128C4A] hover:underline cursor-pointer shrink-0"
               >
-                Add in CRM →
+                Open CRM →
               </button>
             </div>
           )}
@@ -204,12 +272,12 @@ export default function BroadcastView({
 
             <button
               type="button"
-              disabled={submitting || eligibleContacts.length === 0}
+              disabled={submitting || totalUniqueEstimate === 0}
               onClick={() => handleDispatch(true)}
               className="px-5 py-2.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>Send to {targetCount} customer{targetCount === 1 ? '' : 's'}</span>
+              <span>Send to {targetCount} recipient{targetCount === 1 ? '' : 's'}</span>
             </button>
           </div>
         </div>
@@ -235,7 +303,7 @@ export default function BroadcastView({
                 <div className="text-xs font-semibold text-[#171614]">
                   {workspace?.profile?.businessName || 'My Business'}
                 </div>
-                <div className="text-[10.5px] text-[#7D7A72]">Opted-in broadcast</div>
+                <div className="text-[10.5px] text-[#7D7A72]">WhatsApp broadcast</div>
               </div>
             </div>
 
@@ -247,7 +315,7 @@ export default function BroadcastView({
           <div className="text-[11.5px] text-[#7D7A72] space-y-1">
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#128C4A]" />
-              <span>Anti-ban spacing applied automatically</span>
+              <span>Works with both QR WhatsApp &amp; Meta Verified Cloud API</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#128C4A]" />
@@ -259,41 +327,64 @@ export default function BroadcastView({
 
       {/* Campaign History */}
       <div className="rounded-2xl bg-white border border-[#EAE8E1] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#F0EFEA] flex items-center justify-between">
-          <h4 className="text-sm font-semibold text-[#171614]">Recent broadcasts</h4>
-          <span className="text-xs font-mono text-[#7D7A72]">{broadcasts.length} campaigns</span>
+        <div className="px-5 py-3.5 border-b border-[#F0EFEA] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Radio className="w-4 h-4 text-[#128C4A]" />
+            <h4 className="text-sm font-semibold text-[#171614]">Recent campaigns</h4>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-[#7D7A72]">{broadcasts.length} total</span>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={handleRefreshHistory}
+              className="p-1.5 rounded-lg bg-[#FAF9F6] hover:bg-[#EAE8E1] border border-[#EAE8E1] text-[#66635B] hover:text-[#171614] cursor-pointer"
+              title="Refresh delivery status"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
+
         <div className="divide-y divide-[#F3F2EE]">
-          {broadcasts.map((bc) => (
-            <div key={bc.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
+          {broadcasts.map((b) => (
+            <div key={b.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Radio className="w-3.5 h-3.5 text-[#128C4A]" />
-                  <span className="text-sm font-semibold text-[#171614]">{bc.name}</span>
-                  <span className="text-[10.5px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#FAF9F6] border border-[#EAE8E1] text-[#66635B]">
-                    {bc.status}
+                  <span className="text-sm font-semibold text-[#171614]">{b.name}</span>
+                  <span className={`text-[10.5px] font-mono uppercase px-2 py-0.5 rounded-full ${
+                    b.status === 'completed'
+                      ? 'bg-[#EDF9F2] text-[#128C4A]'
+                      : b.status === 'failed'
+                        ? 'bg-red-50 text-red-700'
+                        : b.status === 'partial' || b.status === 'queued'
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-[#F3F2EE] text-[#66635B]'
+                  }`}>
+                    {b.status}
                   </span>
                 </div>
-                <p className="text-xs text-[#66635B] line-clamp-1 mt-1">{bc.message}</p>
+                <p className="text-xs text-[#66635B] line-clamp-2">{b.message}</p>
+                <div className="text-[11px] font-mono text-[#9A968C]">
+                  Sent: {b.sentCount || 0} / {b.totalRecipients || 0}
+                  {b.failedCount > 0 ? ` · Failed: ${b.failedCount}` : ''}
+                </div>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-xs font-mono text-[#171614]">
-                  {bc.sentCount || 0}/{bc.totalRecipients || 0} sent
-                </span>
-                <button
-                  onClick={() => handleDelete(bc.id)}
-                  className="p-1.5 text-[#9A968C] hover:text-[#B42318] rounded-lg hover:bg-[#FEF3F2] cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleDelete(b.id)}
+                className="p-2 rounded-lg text-[#9A968C] hover:text-[#B42318] hover:bg-[#FEF3F2] self-start sm:self-center cursor-pointer"
+                title="Delete campaign"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
           ))}
 
           {broadcasts.length === 0 && (
             <div className="p-8 text-center text-xs text-[#7D7A72]">
-              No broadcasts sent yet.
+              No broadcast campaigns yet. Write your first campaign above.
             </div>
           )}
         </div>

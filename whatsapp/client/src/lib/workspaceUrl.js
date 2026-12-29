@@ -13,6 +13,7 @@ export const ALLOWED_WS_TABS = [
   'device',
   'telegram',
   'api',
+  'account',
   'upcoming'
 ];
 

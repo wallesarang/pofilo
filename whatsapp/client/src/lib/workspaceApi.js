@@ -505,6 +505,9 @@ export async function saveWorkspaceTeamMember(userId, currentWs, member) {
     method: 'POST',
     body: JSON.stringify(member)
   });
+  if (!res.ok && !res.unsupported && !res.networkError) {
+    return { ok: false, error: res.data?.error || 'Could not save team member.', workspace: currentWs };
+  }
   const saved = res.ok && res.data?.member
     ? res.data.member
     : {
@@ -519,7 +522,7 @@ export async function saveWorkspaceTeamMember(userId, currentWs, member) {
     : [saved, ...currentWs.team];
   const nextWs = { ...currentWs, team };
   saveLocalWorkspace(userId, nextWs);
-  return nextWs;
+  return { ok: true, workspace: nextWs, member: saved };
 }
 
 export async function deleteWorkspaceTeamMember(userId, currentWs, id) {
@@ -534,13 +537,16 @@ export async function saveWorkspaceCommunity(userId, currentWs, comm) {
     method: 'POST',
     body: JSON.stringify(comm)
   });
+  if (!res.ok && !res.unsupported && !res.networkError) {
+    return { ok: false, error: res.data?.error || 'Could not create community.', workspace: currentWs };
+  }
   const genId = comm.id || makeId('com');
   const saved = res.ok && res.data?.community
     ? res.data.community
     : {
       ...comm,
       id: genId,
-      inviteLink: comm.inviteLink?.trim() || `https://chat.whatsapp.com/${genId.slice(4).toUpperCase()}`,
+      inviteLink: comm.inviteLink?.trim() || '',
       memberCount: Number(comm.memberCount) || 1,
       updates: comm.updates || [],
       createdAt: comm.createdAt || new Date().toISOString()
@@ -551,7 +557,15 @@ export async function saveWorkspaceCommunity(userId, currentWs, comm) {
     : [saved, ...currentWs.communities];
   const nextWs = { ...currentWs, communities };
   saveLocalWorkspace(userId, nextWs);
-  return nextWs;
+  return { ok: true, workspace: nextWs, community: saved, warning: res.data?.warning || '' };
+}
+
+export async function fetchWhatsAppGroups() {
+  const res = await tryApiJson('/api/workspace/whatsapp/groups');
+  if (res.ok && res.data?.success) {
+    return { success: true, groups: res.data.groups || [] };
+  }
+  return { success: false, groups: [], error: res.data?.error || '' };
 }
 
 export async function postCommunityUpdate(userId, currentWs, community, text) {
@@ -902,9 +916,14 @@ export async function clearWorkspaceAIMemory() {
 export async function fetchMetaCloudConfig() {
   const res = await tryApiJson('/api/workspace/meta-cloud');
   if (res.ok && res.data?.success && res.data?.metaCloud) {
-    return { success: true, metaCloud: res.data.metaCloud };
+    return { success: true, metaCloud: res.data.metaCloud, logs: res.data.logs || [] };
   }
-  return { success: false, error: res.data?.error || 'Could not load Meta Cloud API settings.' };
+  return { success: false, logs: [], error: res.data?.error || 'Could not load Meta Cloud API settings.' };
+}
+
+export async function clearMetaCloudLogs() {
+  const res = await tryApiJson('/api/workspace/meta-cloud/logs', { method: 'DELETE' });
+  return { success: Boolean(res.ok && res.data?.success) };
 }
 
 export async function connectMetaCloud(payload) {

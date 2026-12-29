@@ -26,6 +26,7 @@ import BroadcastView from './components/workspace/BroadcastView';
 import TeamView from './components/workspace/TeamView';
 import CommunityView from './components/workspace/CommunityView';
 import DeveloperHubView from './components/workspace/DeveloperHubView';
+import AccountView from './components/workspace/AccountView';
 import AiSettingsView from './components/workspace/AiSettingsView';
 import ConnectorsView from './components/workspace/ConnectorsView';
 import OwnWhatsAppGate from './components/workspace/OwnWhatsAppGate';
@@ -79,7 +80,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Bot,
-  Plug
+  Plug,
+  UserCircle
 } from 'lucide-react';
 
 export default function App() {
@@ -1226,13 +1228,13 @@ export default function App() {
                         <div className={`pt-3 ${sidebarCollapsed ? 'lg:border-t lg:border-[#F0EFEA] lg:mt-2' : 'px-2.5 pb-1'}`}>
                           {!sidebarCollapsed && (
                             <span className="text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
-                              API &amp; Roadmap
+                              API &amp; Account
                             </span>
                           )}
                         </div>
 
                         <button
-                          title="API Key & Convert API"
+                          title="API Key"
                           onClick={() => { setWsSubTab('api'); setMobileSidebarOpen(false); }}
                           className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'api'
                             ? 'bg-[#171614] text-white font-semibold'
@@ -1245,6 +1247,23 @@ export default function App() {
                           </div>
                           <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'api' ? 'bg-white/15 text-white' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
                             {keys.length}
+                          </span>
+                        </button>
+
+                        <button
+                          title="Account & Billing"
+                          onClick={() => { setWsSubTab('account'); setMobileSidebarOpen(false); }}
+                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'account'
+                            ? 'bg-[#171614] text-white font-semibold'
+                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <UserCircle className="w-4 h-4 shrink-0" />
+                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Account</span>
+                          </div>
+                          <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'account' ? 'bg-white/15 text-white' : isPro ? 'bg-[#EDF9F2] text-[#128C4A]' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
+                            {isPro ? 'Pro' : isStarter ? 'Basic' : 'Free'}
                           </span>
                         </button>
 
@@ -1272,10 +1291,16 @@ export default function App() {
                 {/* Bottom Section: Compact Quota + Account */}
                 <div className="p-2.5 border-t border-[#EAE8E1] space-y-2.5 bg-[#FCFBF9]">
                   {!sidebarCollapsed && !META_APP_REVIEW_MODE && (
-                    <div className="p-2.5 rounded-xl bg-white border border-[#EAE8E1] space-y-1.5">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="font-mono text-[#7D7A72] uppercase">API Key Quota</span>
-                        <span className="font-semibold text-[#171614] font-mono">{msgsToday} / {isUnlimited ? '∞' : dailyLimit.toLocaleString()}</span>
+                    <div
+                      onClick={() => { setWsSubTab('account'); setMobileSidebarOpen(false); }}
+                      className="p-3 rounded-xl bg-white hover:border-[#CFCBC0] border border-[#EAE8E1] space-y-2 cursor-pointer transition-colors"
+                      title="Open Account & Billing"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium text-[#66635B]">API Quota</span>
+                        <span className="font-semibold text-[#171614] font-mono">
+                          {isUnlimited ? `${msgsToday} · Unlimited` : `${msgsToday} / ${dailyLimit.toLocaleString()}`}
+                        </span>
                       </div>
                       <div className="h-1.5 w-full bg-[#F0EFEA] rounded-full overflow-hidden">
                         <div
@@ -1284,31 +1309,33 @@ export default function App() {
                           style={{ width: `${isUnlimited ? 100 : Math.max(4, usagePct)}%` }}
                         />
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono text-[#7D7A72]">{isUnlimited ? 'Unlimited' : `${remaining.toLocaleString()} left`}</span>
-                        <button
-                          onClick={() => setIsUpgradeModalOpen(true)}
-                          className="text-[10px] font-semibold text-[#128C4A] hover:underline cursor-pointer"
-                        >
-                          {isStarter ? planLabel : 'Upgrade'}
-                        </button>
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="text-[#7D7A72] truncate">
+                          {isUnlimited ? 'Unlimited plan' : `${remaining.toLocaleString()} left today`}
+                        </span>
+                        <span className="font-semibold text-[#128C4A] shrink-0">
+                          {isPro ? 'Pro' : isStarter ? 'Starter' : 'Upgrade'}
+                        </span>
                       </div>
-                      {aiBilling && (
-                        <div className="pt-1.5 mt-1 border-t border-[#F0EFEA] flex items-center justify-between text-[10.5px]">
-                          <span className="font-mono text-[#7D7A72] uppercase">AI Bill (₹0.10/msg)</span>
-                          <span className="font-semibold text-[#171614] font-mono">
-                            ₹{Number(aiBilling.totalBillINR || 0).toFixed(2)} ({aiBilling.totalReplies || 0})
-                          </span>
-                        </div>
-                      )}
+                      <div className="pt-1.5 border-t border-[#F0EFEA] flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="text-[#66635B]">AI Bill</span>
+                        <span className="font-semibold text-[#171614] font-mono">
+                          ₹{Number(aiBilling?.totalBillINR || 0).toFixed(2)}
+                          {aiBilling?.totalReplies > 0 ? ` · ${aiBilling.totalReplies}` : ''}
+                        </span>
+                      </div>
                     </div>
                   )}
 
                   {/* User Account Strip */}
                   <div className={`flex items-center ${sidebarCollapsed ? 'lg:flex-col lg:gap-2 justify-between' : 'justify-between px-1'}`}>
-                    <div className="flex items-center gap-2 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => { setWsSubTab('account'); setMobileSidebarOpen(false); }}
+                      className="flex items-center gap-2 overflow-hidden text-left hover:opacity-80 transition-opacity cursor-pointer"
+                      title="Open Account & Billing"
+                    >
                       <div
-                        title={user?.email || 'Account'}
                         className="w-7 h-7 rounded-full bg-[#171614] text-white font-mono text-xs font-bold flex items-center justify-center shrink-0 uppercase"
                       >
                         {(user?.email || 'W')[0]}
@@ -1318,10 +1345,10 @@ export default function App() {
                           {user?.email || 'owner'}
                         </p>
                         <p className="text-[10px] text-[#7D7A72] truncate">
-                          {planLabel}
+                          {planLabel} · Billing
                         </p>
                       </div>
-                    </div>
+                    </button>
 
                     <button
                       onClick={handleSignOut}
@@ -1513,6 +1540,28 @@ export default function App() {
                       onOpenGenerateKey={() => setIsGenKeyOpen(true)}
                       onRefreshLogs={() => fetchData({ silent: true })}
                       onNavigate={(tab) => setWsSubTab(tab)}
+                      showToast={showToast}
+                    />
+                  )}
+
+                  {wsSubTab === 'account' && (
+                    <AccountView
+                      user={user}
+                      stats={stats}
+                      workspace={workspaceData}
+                      currentPlan={currentPlan}
+                      planLabel={planLabel}
+                      msgsToday={msgsToday}
+                      dailyLimit={dailyLimit}
+                      isUnlimited={isUnlimited}
+                      hasOwnDevice={hasOwnDevice}
+                      metaConnected={metaConnected}
+                      onOpenUpgrade={(plan = 'pro') => {
+                        setSelectedUpgradePlan(plan);
+                        setIsUpgradeModalOpen(true);
+                      }}
+                      onCancelPlan={handleCancelPlan}
+                      onRefreshStats={() => fetchData({ silent: true })}
                       showToast={showToast}
                     />
                   )}

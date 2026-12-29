@@ -175,6 +175,7 @@ func (m *Manager) ConnectMetaCloud(rawUID, phoneNumberID, wabaID, accessToken, a
 	client := &http.Client{Timeout: 12 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		m.AppendMetaCloudLog(rawUID, "verify", "error", 0, pid, "Could not reach Meta Graph API: "+err.Error())
 		return MetaCloudConfig{}, fmt.Errorf("could not reach Meta Graph API: %v", err)
 	}
 	defer resp.Body.Close()
@@ -189,8 +190,11 @@ func (m *Manager) ConnectMetaCloud(rawUID, phoneNumberID, wabaID, accessToken, a
 		}
 		_ = json.Unmarshal(bodyBytes, &metaErr)
 		if metaErr.Error.Message != "" {
-			return MetaCloudConfig{}, fmt.Errorf("Meta API error (%d): %s", metaErr.Error.Code, metaErr.Error.Message)
+			msg := fmt.Sprintf("Meta API error (%d): %s", metaErr.Error.Code, metaErr.Error.Message)
+			m.AppendMetaCloudLog(rawUID, "verify", "error", resp.StatusCode, pid, msg)
+			return MetaCloudConfig{}, fmt.Errorf("%s", msg)
 		}
+		m.AppendMetaCloudLog(rawUID, "verify", "error", resp.StatusCode, pid, fmt.Sprintf("Meta verification failed (HTTP %d)", resp.StatusCode))
 		return MetaCloudConfig{}, fmt.Errorf("Meta verification failed (HTTP %d)", resp.StatusCode)
 	}
 
@@ -200,6 +204,7 @@ func (m *Manager) ConnectMetaCloud(rawUID, phoneNumberID, wabaID, accessToken, a
 		QualityRating string `json:"quality_rating"`
 	}
 	_ = json.Unmarshal(bodyBytes, &metaInfo)
+	m.AppendMetaCloudLog(rawUID, "verify", "ok", resp.StatusCode, pid, fmt.Sprintf("Verified %s (%s · quality=%s)", metaInfo.VerifiedName, metaInfo.DisplayPhone, metaInfo.QualityRating))
 
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
@@ -520,6 +525,7 @@ func (m *Manager) SendMetaCloudMessage(rawUID string, payload MetaCloudSendPaylo
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		m.AppendMetaCloudLog(rawUID, "send", "error", 0, "+"+normTo, "Meta Cloud send failed: "+err.Error())
 		return "", "", fmt.Errorf("Meta Cloud send failed: %v", err)
 	}
 	defer resp.Body.Close()
@@ -534,8 +540,11 @@ func (m *Manager) SendMetaCloudMessage(rawUID string, payload MetaCloudSendPaylo
 		}
 		_ = json.Unmarshal(respBytes, &metaErr)
 		if metaErr.Error.Message != "" {
-			return "", "", fmt.Errorf("Meta API (%d): %s", metaErr.Error.Code, metaErr.Error.Message)
+			msg := fmt.Sprintf("Meta API (%d): %s", metaErr.Error.Code, metaErr.Error.Message)
+			m.AppendMetaCloudLog(rawUID, "send", "error", resp.StatusCode, "+"+normTo, msg)
+			return "", "", fmt.Errorf("%s", msg)
 		}
+		m.AppendMetaCloudLog(rawUID, "send", "error", resp.StatusCode, "+"+normTo, fmt.Sprintf("Meta API error HTTP %d", resp.StatusCode))
 		return "", "", fmt.Errorf("Meta API error HTTP %d", resp.StatusCode)
 	}
 
@@ -549,6 +558,7 @@ func (m *Manager) SendMetaCloudMessage(rawUID string, payload MetaCloudSendPaylo
 	if len(okResp.Messages) > 0 {
 		msgID = okResp.Messages[0].ID
 	}
+	m.AppendMetaCloudLog(rawUID, "send", "ok", resp.StatusCode, "+"+normTo, fmt.Sprintf("Sent %s message · wamid=%s", payload.Type, msgID))
 
 	// Increment sent counter
 	if uid, dir, uErr := m.userDir(rawUID); uErr == nil {
@@ -578,4 +588,62 @@ func (m *Manager) IncrementMetaCloudReceived(rawUID string) {
 		}
 		l.Unlock()
 	}
+}
+
+type MetaCloudLogEntry struct {
+	ID        string `json:"id"`
+	Timestamp string `json:"timestamp"`
+	Event     string `json:"event"` // "verify" | "send" | "webhook_verify" | "webhook_in" | "webhook_err"
+	Status    string `json:"status"` // "ok" | "error"
+	HTTPCode  int    `json:"httpCode,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Detail    string `json:"detail"`
+}
+
+func (m *Manager) AppendMetaCloudLog(rawUID, event, status string, httpCode int, target, detail string) {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return
+	}
+	entry := MetaCloudLogEntry{
+		ID:        newID("mlog"),
+		Timestamp: time.Now().UTC().Format(time.RFC3339),
+		Event:     clipText(event, 32),
+		Status:    clipText(status, 16),
+		HTTPCode:  httpCode,
+		Target:    clipText(target, 64),
+		Detail:    clipText(detail, 320),
+	}
+	l := m.userLock(uid)
+	l.Lock()
+	defer l.Unlock()
+	path := filepath.Join(dir, "meta_cloud_logs.json")
+	list := readJSONFile(path, []MetaCloudLogEntry{})
+	list = append([]MetaCloudLogEntry{entry}, list...)
+	if len(list) > 50 {
+		list = list[:50]
+	}
+	_ = writeJSONAtomic(path, list)
+}
+
+func (m *Manager) GetMetaCloudLogs(rawUID string) []MetaCloudLogEntry {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return []MetaCloudLogEntry{}
+	}
+	l := m.userLock(uid)
+	l.RLock()
+	defer l.RUnlock()
+	return readJSONFile(filepath.Join(dir, "meta_cloud_logs.json"), []MetaCloudLogEntry{})
+}
+
+func (m *Manager) ClearMetaCloudLogs(rawUID string) {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return
+	}
+	l := m.userLock(uid)
+	l.Lock()
+	defer l.Unlock()
+	_ = writeJSONAtomic(filepath.Join(dir, "meta_cloud_logs.json"), []MetaCloudLogEntry{})
 }

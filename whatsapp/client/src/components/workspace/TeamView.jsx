@@ -6,7 +6,11 @@ import {
   Send,
   Phone,
   Briefcase,
-  Loader2
+  Loader2,
+  AlertCircle,
+  Pencil,
+  Check,
+  X
 } from 'lucide-react';
 import {
   saveWorkspaceTeamMember,
@@ -27,40 +31,75 @@ export default function TeamView({
   const team = workspace?.team || [];
 
   const [form, setForm] = useState({
+    id: '',
     name: '',
     phone: '',
     role: 'Support',
     assignedWork: ''
   });
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [pingingId, setPingingId] = useState(null);
 
-  const handleAdd = async (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.phone.trim()) return;
-    const nextWs = await saveWorkspaceTeamMember(userId, workspace, {
+    setErrorMsg('');
+    if (!form.name.trim() || !form.phone.trim()) {
+      setErrorMsg('Enter both name and a valid WhatsApp phone number.');
+      return;
+    }
+    if (form.phone.replace(/\D/g, '').length < 7) {
+      setErrorMsg('Enter a valid phone number with country code (e.g. +91 98765 43210).');
+      return;
+    }
+    setSaving(true);
+    const res = await saveWorkspaceTeamMember(userId, workspace, {
+      ...(form.id ? { id: form.id } : {}),
       name: form.name.trim(),
       phone: form.phone.trim(),
       role: form.role,
       assignedWork: form.assignedWork.trim() || 'Handle incoming customer chats',
       active: true
     });
-    setWorkspace(nextWs);
-    setForm({ name: '', phone: '', role: 'Support', assignedWork: '' });
-    if (showToast) showToast('Team member added');
+    setSaving(false);
+    if (res?.ok === false) {
+      setErrorMsg(res.error || 'Could not save team member.');
+      if (showToast) showToast(res.error || 'Could not save team member');
+      return;
+    }
+    setWorkspace(res.workspace || res);
+    setForm({ id: '', name: '', phone: '', role: 'Support', assignedWork: '' });
+    if (showToast) showToast(form.id ? 'Team member updated' : 'Team member added');
+  };
+
+  const handleEdit = (member) => {
+    setErrorMsg('');
+    setForm({
+      id: member.id,
+      name: member.name || '',
+      phone: member.phone || '',
+      role: member.role || 'Support',
+      assignedWork: member.assignedWork || ''
+    });
   };
 
   const handleToggle = async (member) => {
-    const nextWs = await saveWorkspaceTeamMember(userId, workspace, {
+    const res = await saveWorkspaceTeamMember(userId, workspace, {
       ...member,
       active: !member.active
     });
-    setWorkspace(nextWs);
+    if (res?.ok === false) {
+      if (showToast) showToast(res.error || 'Could not update status');
+      return;
+    }
+    setWorkspace(res.workspace || res);
   };
 
   const handleDelete = async (id) => {
     if (!confirm('Remove this team member?')) return;
     const nextWs = await deleteWorkspaceTeamMember(userId, workspace, id);
     setWorkspace(nextWs);
+    if (form.id === id) setForm({ id: '', name: '', phone: '', role: 'Support', assignedWork: '' });
     if (showToast) showToast('Team member removed');
   };
 
@@ -89,12 +128,26 @@ export default function TeamView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Add Member Card */}
+        {/* Add / Edit Member Card */}
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSave}
           className="lg:col-span-5 rounded-2xl bg-white border border-[#EAE8E1] p-5 space-y-4"
         >
-          <h4 className="text-[15px] font-semibold text-[#171614]">Add team member</h4>
+          <div className="flex items-center justify-between">
+            <h4 className="text-[15px] font-semibold text-[#171614]">
+              {form.id ? 'Edit team member' : 'Add team member'}
+            </h4>
+            {form.id && (
+              <button
+                type="button"
+                onClick={() => setForm({ id: '', name: '', phone: '', role: 'Support', assignedWork: '' })}
+                className="text-xs text-[#66635B] hover:text-[#171614] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            )}
+          </div>
 
           <div>
             <label className="block text-[11.5px] font-medium text-[#66635B] mb-1.5">Name</label>
@@ -144,12 +197,20 @@ export default function TeamView({
             />
           </div>
 
+          {errorMsg && (
+            <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={saving}
+            className="w-full py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add to team</span>
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : form.id ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            <span>{saving ? 'Saving...' : form.id ? 'Save changes' : 'Add to team'}</span>
           </button>
         </form>
 
@@ -187,7 +248,7 @@ export default function TeamView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     disabled={pingingId === m.id}
@@ -196,6 +257,15 @@ export default function TeamView({
                   >
                     {pingingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                     <span>Send task</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(m)}
+                    className="p-1.5 text-[#7D7A72] hover:text-[#171614] rounded-lg hover:bg-[#FAF9F6] cursor-pointer"
+                    title="Edit member"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
                   </button>
 
                   <button
@@ -213,6 +283,7 @@ export default function TeamView({
                     type="button"
                     onClick={() => handleDelete(m.id)}
                     className="p-1.5 text-[#9A968C] hover:text-[#B42318] rounded-lg hover:bg-[#FEF3F2] cursor-pointer"
+                    title="Remove member"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
