@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  FileSpreadsheet,
   Bell,
   Check,
   Send,
@@ -9,9 +8,6 @@ import {
   AlertCircle,
   CheckCircle2,
   LogOut,
-  Database,
-  Image as ImageIcon,
-  Layers,
   Sparkles,
   RefreshCw
 } from 'lucide-react';
@@ -35,33 +31,23 @@ function GoogleLogo({ className = 'w-4 h-4' }) {
   );
 }
 
-const SHEET_TABS = [
-  {
-    name: 'Summary',
-    desc: 'Automatic live totals & overview across every tab',
-    dot: 'bg-[#128C4A]'
-  },
-  {
-    name: 'Bookings',
-    desc: 'Slots, appointments & confirmed schedules',
-    dot: 'bg-[#25D366]'
-  },
-  {
-    name: 'Customer Answers',
-    desc: 'Form replies & answers collected by automations',
-    dot: 'bg-blue-500'
-  },
-  {
-    name: 'Leads',
-    desc: 'Incoming contacts, phone numbers & inquiries',
-    dot: 'bg-amber-500'
-  },
-  {
-    name: 'Automations & Media',
-    desc: 'Orders, tickets, custom flow data & client images',
-    dot: 'bg-violet-500'
-  }
-];
+// Original Google Sheets Logo SVG
+function GoogleSheetsLogo({ className = 'w-8 h-8' }) {
+  return (
+    <svg className={className} viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#0F9D58"
+        d="M37 45H11c-1.657 0-3-1.343-3-3V6c0-1.657 1.343-3 3-3h18l11 11v28c0 1.657-1.343 3-3 3z"
+      />
+      <path fill="#87CEAC" d="M29 3v11h11L29 3z" />
+      <path fill="#0B8043" d="M29 14l11 11V14H29z" opacity="0.22" />
+      <path
+        fill="#FFFFFF"
+        d="M15 22v15h18V22H15zm8 12.5h-5.5V31H23v3.5zm0-5.5h-5.5v-3.5H23V29zm7.5 5.5H25V31h5.5v3.5zm0-5.5H25v-3.5h5.5V29z"
+      />
+    </svg>
+  );
+}
 
 export default function ConnectorsView({ workspace, showToast }) {
   const [loading, setLoading] = useState(true);
@@ -77,8 +63,8 @@ export default function ConnectorsView({ workspace, showToast }) {
   const autoProvisionedRef = useRef(false);
 
   const defaultSheetTitle = workspace?.profile?.businessName && workspace.profile.businessName !== 'My Business'
-    ? `${workspace.profile.businessName} — Whape Database`
-    : 'Whape Business Database';
+    ? `${workspace.profile.businessName} — Whape Sheet`
+    : 'Whape Business Sheet';
 
   const [connectors, setConnectors] = useState({
     googleSheet: {
@@ -111,8 +97,8 @@ export default function ConnectorsView({ workspace, showToast }) {
     setProvisioningSheet(false);
     if (res.success && res.connectors) {
       setConnectors(res.connectors);
-      setSheetSuccess('Your Google Sheet database was created and organized automatically.');
-      if (showToast) showToast('Google Sheet database ready!');
+      setSheetSuccess('Your Google Sheet was created and organized automatically.');
+      if (showToast) showToast('Google Sheet ready!');
     } else {
       autoProvisionedRef.current = false;
       setSheetError(res.error || 'Could not auto-create your Google Sheet. Click retry below.');
@@ -144,7 +130,7 @@ export default function ConnectorsView({ workspace, showToast }) {
       setConnectingGoogle(false);
       if (data.success) {
         setSheetError(null);
-        setSheetSuccess(`Connected ${data.email ? `(${data.email}) ` : ''}— your Google Sheet database is ready.`);
+        setSheetSuccess(`Connected ${data.email ? `(${data.email}) ` : ''}— your Google Sheet is ready.`);
         autoProvisionedRef.current = false;
         loadConnectors();
         if (showToast) showToast('Google Sheets connected!');
@@ -162,7 +148,7 @@ export default function ConnectorsView({ workspace, showToast }) {
       const params = new URLSearchParams(window.location.search);
       const g = params.get('google');
       if (g === 'connected') {
-        setSheetSuccess('Google account connected — your Google Sheet database is ready.');
+        setSheetSuccess('Google account connected — your Google Sheet is ready.');
         if (showToast) showToast('Google Sheets connected!');
         autoProvisionedRef.current = false;
         loadConnectors();
@@ -270,7 +256,7 @@ export default function ConnectorsView({ workspace, showToast }) {
   if (loading) {
     return (
       <div className="w-full py-16 text-center text-xs text-[#66635B]">
-        Loading Storage &amp; Alerts...
+        Loading Connectors...
       </div>
     );
   }
@@ -279,19 +265,18 @@ export default function ConnectorsView({ workspace, showToast }) {
   const isConnected = Boolean(gs.googleConnected && gs.spreadsheetId);
 
   return (
-    <div className="w-full max-w-5xl space-y-6 pb-10">
-      {/* 1. GOOGLE SHEETS STORAGE (PRIMARY DATABASE — AUTO-ORGANIZED ON CONNECT) */}
+    <div className="w-full max-w-4xl space-y-5 pb-10">
+      {/* 1. GOOGLE SHEETS (1-CLICK AUTO-SETUP) */}
       <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden shadow-2xs">
-        {/* Top Hero Strip */}
-        <div className="p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5 border-b border-[#EFECE4]">
+        <div className="p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#EDF9F2] border border-[#CBEFD9] text-[#128C4A] flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] border border-[#DCEFE4] flex items-center justify-center shrink-0">
+              <GoogleSheetsLogo className="w-8 h-8" />
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="text-lg font-semibold text-[#171614] tracking-tight">
-                  Google Sheets Storage
+                  Google Sheets
                 </h2>
                 {isConnected ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EDF9F2] text-[#128C4A] border border-[#CBEFD9]">
@@ -306,7 +291,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                 ) : null}
               </div>
               <p className="text-xs sm:text-[13px] text-[#66635B] max-w-xl leading-relaxed">
-                Google Sheets is your client database — no external DB needed. Connect once and Whape automatically creates your sheet and organizes every automation record, answer, lead, booking, and client image into clean tabs.
+                Connect your Google account once — Whape automatically creates and organizes your Google Sheet for all automations, client details, and media.
               </p>
             </div>
           </div>
@@ -336,7 +321,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                     href={gs.spreadsheetUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-4 py-2.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="px-4 py-2.5 rounded-xl bg-[#0F9D58] hover:bg-[#0B8043] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <span>Open Google Sheet</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -348,7 +333,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                   onClick={handleTestSheet}
                   className="px-3.5 py-2.5 rounded-xl bg-[#F6F5F0] hover:bg-[#EAE8E1] border border-[#DEDCD4] text-[#171614] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  {testingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-[#128C4A]" />}
+                  {testingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-[#0F9D58]" />}
                   <span>{testingSheet ? 'Testing...' : 'Test Entry'}</span>
                 </button>
                 <button
@@ -377,9 +362,9 @@ export default function ConnectorsView({ workspace, showToast }) {
 
         {/* Connected Account Bar */}
         {gs.googleConnected && (
-          <div className="px-6 py-3 bg-[#FAF9F6] border-b border-[#EFECE4] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="px-6 py-3 bg-[#FAF9F6] border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <Database className="w-3.5 h-3.5 text-[#128C4A]" />
+              <GoogleSheetsLogo className="w-4 h-4 shrink-0" />
               <span className="font-semibold text-[#171614]">{gs.sheetName || defaultSheetTitle}</span>
               {gs.googleEmail && (
                 <span className="text-[#66635B] font-mono text-[11px] bg-white px-2.5 py-0.5 rounded-md border border-[#E6E3DA]">
@@ -388,65 +373,39 @@ export default function ConnectorsView({ workspace, showToast }) {
               )}
             </div>
             <span className="text-[11px] text-[#66635B] inline-flex items-center gap-1.5">
-              <Sparkles className="w-3 h-3 text-[#128C4A]" />
-              Auto-organized from all your automations
+              <Sparkles className="w-3 h-3 text-[#0F9D58]" />
+              Auto-organized from your automations
             </span>
           </div>
         )}
 
-        {/* Auto-Organized Tabs Structure (Summary, Bookings, Customer Answers, Leads + Automations & Media) */}
-        <div className="p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#171614]">
-              <Layers className="w-4 h-4 text-[#128C4A]" />
-              <span>Automatically Organized Tabs in Your Sheet</span>
-            </div>
-            <span className="text-[11px] text-[#7D7A72] inline-flex items-center gap-1">
-              <ImageIcon className="w-3.5 h-3.5 text-violet-500" />
-              Stores flow data &amp; client images directly in Drive
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {SHEET_TABS.map((tab) => (
-              <div
-                key={tab.name}
-                className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] hover:border-[#D4D1C8] transition-colors"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#171614]">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${tab.dot}`} />
-                  <span className="truncate">{tab.name}</span>
-                </div>
-                <p className="text-[11px] text-[#66635B] mt-1.5 leading-relaxed">
-                  {tab.desc}
-                </p>
+        {/* Inline notices only when needed */}
+        {((!googleOAuthConfigured && !gs.googleConnected) || sheetSuccess || sheetError || gs.lastSyncError) && (
+          <div className="px-6 pb-5 pt-3 border-t border-[#EFECE4] space-y-2.5">
+            {!googleOAuthConfigured && !gs.googleConnected && (
+              <div className="p-3 rounded-xl text-xs text-amber-800 bg-amber-50 border border-amber-200">
+                Server setup pending: add <code className="font-mono">GOOGLE_OAUTH_CLIENT_ID</code> &amp; <code className="font-mono">GOOGLE_OAUTH_CLIENT_SECRET</code> to VPS <code className="font-mono">.env</code> (redirect: <code className="font-mono">{googleRedirectUri || 'https://wapi.5araang.in/api/workspace/connectors/google/callback'}</code>).
               </div>
-            ))}
+            )}
+
+            {sheetSuccess && (
+              <div className="p-3 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] text-xs text-[#128C4A] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{sheetSuccess}</span>
+              </div>
+            )}
+
+            {(sheetError || gs.lastSyncError) && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{sheetError || gs.lastSyncError}</span>
+              </div>
+            )}
           </div>
-
-          {!googleOAuthConfigured && !gs.googleConnected && (
-            <div className="p-3.5 rounded-xl text-xs text-amber-800 bg-amber-50 border border-amber-200">
-              Server setup pending: add <code className="font-mono">GOOGLE_OAUTH_CLIENT_ID</code> &amp; <code className="font-mono">GOOGLE_OAUTH_CLIENT_SECRET</code> to VPS <code className="font-mono">.env</code> (redirect: <code className="font-mono">{googleRedirectUri || 'https://wapi.5araang.in/api/workspace/connectors/google/callback'}</code>).
-            </div>
-          )}
-
-          {sheetSuccess && (
-            <div className="p-3 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] text-xs text-[#128C4A] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{sheetSuccess}</span>
-            </div>
-          )}
-
-          {(sheetError || gs.lastSyncError) && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{sheetError || gs.lastSyncError}</span>
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* 2. COMPACT REDESIGNED OWNER ALERTS */}
+      {/* 2. COMPACT OWNER ALERTS */}
       <form
         onSubmit={handleSaveAlerts}
         className="bg-white border border-[#DEDCD4] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
@@ -478,7 +437,7 @@ export default function ConnectorsView({ workspace, showToast }) {
               })
             }
             className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-              connectors.whatsappAlert.enabled ? 'bg-[#128C4A]' : 'bg-[#CFCBC0]'
+              connectors.whatsappAlert.enabled ? 'bg-[#0F9D58]' : 'bg-[#CFCBC0]'
             }`}
           >
             <span
@@ -536,7 +495,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                     }
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                       active
-                        ? 'bg-[#EDF9F2] border-[#CBEFD9] text-[#128C4A]'
+                        ? 'bg-[#EDF9F2] border-[#CBEFD9] text-[#0F9D58]'
                         : 'bg-[#FAF9F6] border-[#E6E3DA] text-[#66635B] hover:border-[#D4D1C8]'
                     }`}
                   >
