@@ -100,7 +100,7 @@ export default function TemplatesGalleryModal({
               </span>
             </div>
             <p className="text-xs text-[#7D7A72] mt-0.5">
-              1-click complete n8n flows for ordering products, support tickets, bookings, restaurants, clinics, real estate, Meta buttons &amp; AI.
+              1-click complete Whape flows for ordering products, support tickets, bookings, restaurants, clinics, real estate, Meta buttons &amp; Wapp AI.
             </p>
           </div>
           <button
@@ -122,7 +122,7 @@ export default function TemplatesGalleryModal({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search 150 templates... (e.g. order product, cake, ticket, clinic, salon, Shopify, HubSpot, AI)"
+                placeholder={`Search ${ALL_TEMPLATES.length} templates... (e.g. order product, catalog, ticket, clinic, salon, Razorpay, AI)`}
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs outline-none"
               />
             </div>

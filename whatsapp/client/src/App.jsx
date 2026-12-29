@@ -1167,7 +1167,7 @@ export default function App() {
                         },
                         {
                           id: 'ai',
-                          label: 'AI Assistant',
+                          label: 'Wapp AI',
                           icon: Bot,
                           badge: isPro ? 'Pro' : 'PRO',
                           badgeGreen: isPro
@@ -1368,16 +1368,6 @@ export default function App() {
                       <LogOut className="w-3.5 h-3.5" />
                     </button>
                   </div>
-
-                  {!sidebarCollapsed && (
-                    <button
-                      onClick={() => navigateTab('home')}
-                      className="w-full text-center text-[11px] text-[#7D7A72] hover:text-[#171614] transition-colors py-0.5 flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3 h-3" />
-                      <span>Homepage</span>
-                    </button>
-                  )}
                 </div>
               </aside>
 
@@ -1407,6 +1397,7 @@ export default function App() {
                       workspace={workspaceData}
                       setWorkspace={setWorkspaceData}
                       stats={stats}
+                      logs={logs}
                       hasOwnDevice={hasOwnDevice}
                       connectedPhone={stats?.profile?.connected_phone}
                       msgsToday={msgsToday}
@@ -1455,7 +1446,7 @@ export default function App() {
                         showToast={showToast}
                       />
                     ) : (
-                      <OwnWhatsAppGate feature="AI Assistant" onNavigate={(tab) => setWsSubTab(tab)} />
+                      <OwnWhatsAppGate feature="Wapp AI" onNavigate={(tab) => setWsSubTab(tab)} />
                     )
                   )}
 

@@ -1102,18 +1102,6 @@ export default function AutomationsView({
               placeholder="Bot workflow name..."
               className="text-[14px] font-semibold text-[#171614] bg-transparent hover:bg-[#FAF9F6] focus:bg-[#FAF9F6] px-2.5 py-1 rounded-lg border border-transparent focus:border-[#DEDCD4] outline-none min-w-0 flex-1 max-w-xs"
             />
-
-            <span
-              className={`hidden md:inline-flex items-center gap-1 text-[10.5px] font-mono px-2 py-0.5 rounded-full border ${
-                hasUnsavedLocal
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-[#EDF9F2] border-[#CBEFD9] text-[#128C4A]'
-              }`}
-              title="All edits & node positions auto-save locally so refresh never loses work"
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${hasUnsavedLocal ? 'bg-amber-500' : 'bg-[#25D366]'}`} />
-              {hasUnsavedLocal ? 'Draft saved locally' : 'Synced'}
-            </span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -2094,7 +2082,7 @@ export default function AutomationsView({
                     {selectedStep.type === 'webhook' && (
                       <div className="space-y-2.5">
                         <label className="block text-[11.5px] font-medium text-[#55524B]">
-                          POST Webhook URL (n8n, Zapier, Make, or your API)
+                          POST Webhook URL (your own backend API)
                         </label>
                         <input
                           type="url"
@@ -2197,7 +2185,7 @@ export default function AutomationsView({
                           </div>
                           <h5 className="text-sm font-semibold">AI Auto-Reply is a Pro Feature</h5>
                           <p className="text-xs text-white/70 leading-relaxed">
-                            Free plan includes 22 free n8n nodes (Word Triggers, 1-2-3-4 List Menus, Tickets, Media, Links, Sheets &amp; Webhooks). Upgrade to Pro to let AI reply automatically.
+                            Free plan includes visual workflow nodes (Word Triggers, 1-2-3-4 List Menus, Tickets, Media, Catalog, Sheets &amp; Webhooks). Upgrade to Pro to unlock Wapp AI replies.
                           </p>
                           <button
                             type="button"
@@ -2801,18 +2789,18 @@ export default function AutomationsView({
                 </div>
                 <h3 className="text-lg font-semibold">AI Auto-Reply requires Pro Plan</h3>
                 <p className="text-xs text-white/70 leading-relaxed">
-                  Free plan includes 22 universal n8n nodes (Word Triggers, 1-2-3-4 List Menus, Support Tickets, Media, Links, Sheets &amp; Webhooks). Upgrade to Pro for AI Auto-Reply.
+                  Free plan includes visual workflow nodes (Word Triggers, 1-2-3-4 List Menus, Support Tickets, Media, Catalog, Sheets &amp; Webhooks). Upgrade to Pro for Wapp AI Auto-Reply.
                 </p>
               </div>
               <div className="p-5 space-y-3">
                 <div className="space-y-2 text-xs text-[#55524B]">
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#128C4A] shrink-0" />
-                    <span><strong>AI Reply &amp; AI Summary Nodes</strong> in any n8n canvas</span>
+                    <span><strong>AI Reply &amp; AI Summary Nodes</strong> in any visual flow</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#128C4A] shrink-0" />
-                    <span><strong>AI Bot Studio</strong> trained on your FAQs &amp; Catalog</span>
+                    <span><strong>Wapp AI</strong> trained on your FAQs, Modules &amp; Catalog</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#128C4A] shrink-0" />
@@ -3043,7 +3031,7 @@ export default function AutomationsView({
           <div className="w-10 h-10 rounded-xl bg-white border border-[#EAE8E1] flex items-center justify-center text-[#128C4A]">
             <Plus className="w-5 h-5" />
           </div>
-          <div className="text-sm font-semibold text-[#171614]">Create New n8n Bot Flow</div>
+          <div className="text-sm font-semibold text-[#171614]">Create New Visual Bot Flow</div>
           <div className="text-xs text-[#7D7A72]">
             {BLOCK_LIBRARY.length} actions for CRM, Meta buttons, stores, tickets, bookings, sheets &amp; AI
           </div>
@@ -3068,7 +3056,7 @@ export default function AutomationsView({
               </div>
               <h3 className="text-lg font-semibold">AI Auto-Reply requires Pro Plan</h3>
               <p className="text-xs text-white/70 leading-relaxed">
-                Free plan includes 22 universal n8n nodes (Word Triggers, 1-2-3-4 List Menus, Tickets, Media, Links, Sheets &amp; Webhooks). Upgrade to Pro to unlock AI Reply nodes.
+                Free plan includes visual workflow nodes (Word Triggers, 1-2-3-4 List Menus, Tickets, Media, Catalog, Sheets &amp; Webhooks). Upgrade to Pro to unlock Wapp AI Reply nodes.
               </p>
             </div>
             <div className="p-5 flex items-center gap-2">

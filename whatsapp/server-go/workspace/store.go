@@ -299,8 +299,8 @@ func writeJSONAtomic(path string, v any) error {
 
 func defaultProfile() BusinessProfile {
 	return BusinessProfile{
-		BusinessName:   "My Business",
-		BusinessType:   "Retail & D2C",
+		BusinessName:   "Untitled",
+		BusinessType:   "",
 		WelcomeEnabled: false,
 		WelcomeMessage: "Hi! Thanks for messaging us. Reply with a product name or type HELP to talk to our team.",
 		DailySafeCap:   200,

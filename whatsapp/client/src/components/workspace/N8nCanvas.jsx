@@ -873,8 +873,8 @@ export default function N8nCanvas({
               )}
 
               {/* NODE HEADER (exact 62px height for deterministic wire ports) */}
-              <div className="h-[62px] px-3.5 flex items-center justify-between gap-2.5 border-b border-[#F2F0EA]">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-[62px] px-3.5 flex items-center justify-between gap-2 border-b border-[#F2F0EA]">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <span
                     className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
                       isTrigger
@@ -884,24 +884,24 @@ export default function N8nCanvas({
                   >
                     <Icon className="w-4 h-4" />
                   </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#9A968C]">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden">
+                      <span className="text-[9.5px] font-mono uppercase tracking-wider text-[#9A968C] whitespace-nowrap truncate">
                         {isTrigger ? 'Trigger' : def.category || 'Action'}
                       </span>
                       {isProNode && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-[#171614] text-white text-[9px] font-mono font-bold tracking-wider">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#171614] text-white text-[8.5px] font-mono font-bold tracking-wider whitespace-nowrap shrink-0 leading-none">
                           {isProLocked && <Lock className="w-2.5 h-2.5" />}
                           PRO
                         </span>
                       )}
                       {node.type === 'list_menu' && (
-                        <span className="px-1.5 py-0.2 rounded bg-[#EDF9F2] text-[#128C4A] text-[9px] font-mono font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-[#EDF9F2] text-[#128C4A] text-[8.5px] font-mono font-semibold whitespace-nowrap shrink-0 leading-none">
                           1-2-3-4
                         </span>
                       )}
                     </div>
-                    <div className="text-[13px] font-semibold text-[#171614] truncate leading-tight mt-0.5">
+                    <div className="text-[12.5px] font-semibold text-[#171614] truncate leading-snug mt-0.5">
                       {node.title || (isTrigger ? 'WhatsApp Trigger' : def.label)}
                     </div>
                   </div>

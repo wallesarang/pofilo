@@ -53,7 +53,7 @@ export const NODE_CATEGORIES = [
   { id: 'logic', label: 'Logic & Flow' },
   { id: 'payments', label: 'Payments & Billing' },
   { id: 'google', label: 'Google Workspace' },
-  { id: 'integrations', label: 'Apps & Webhooks' },
+  { id: 'integrations', label: 'Webhooks & API' },
   { id: 'industry', label: 'Industry Playbooks' },
   { id: 'ai', label: 'AI Agents (Pro)' }
 ];
@@ -760,18 +760,6 @@ const CORE_NODES = [
     },
     fields: ['amount', 'description', 'text', 'confirmMessage', 'sheetTab']
   }),
-  defNode('pay_stripe', 'Stripe Checkout Link', 'payments', 'Send international Stripe payment link', 'pro', {
-    defaultConfig: { text: 'Pay securely with Card / Apple Pay via Stripe:', url: 'https://buy.stripe.com/' },
-    fields: ['text', 'url']
-  }),
-  defNode('pay_cashfree', 'Cashfree Payment Link', 'payments', 'Send Cashfree UPI/NetBanking checkout link', 'pro', {
-    defaultConfig: { text: 'Complete your payment via Cashfree:', url: 'https://' },
-    fields: ['text', 'url']
-  }),
-  defNode('pay_paypal', 'PayPal.me Invoice Link', 'payments', 'Collect international USD/EUR payments via PayPal', 'free', {
-    defaultConfig: { text: 'Pay via PayPal here:', url: 'https://paypal.me/' },
-    fields: ['text', 'url']
-  }),
   defNode('pay_receipt', 'Send Payment Receipt', 'payments', 'Confirm payment received with receipt summary', 'free', {
     defaultConfig: { tag: 'Paid', text: '✅ Payment received! Thank you, {name}. Your order/plan is now active.' },
     fields: ['tag', 'text']
@@ -835,78 +823,18 @@ const CORE_NODES = [
     fields: ['alertText']
   }),
 
-  // ---- 12. APPS, CRMs & WEBHOOKS (18) ----
-  defNode('webhook', 'HTTP POST Webhook', 'integrations', 'POST customer message & data to any URL / API', 'free', {
+  // ---- 12. WEBHOOKS & CUSTOM API (3) ----
+  defNode('webhook', 'HTTP POST Webhook', 'integrations', 'POST customer message & data to your own URL / API', 'free', {
     icon: Webhook,
     defaultConfig: { url: 'https://' }
   }),
-  defNode('http_get_fetch', 'HTTP GET API Request', 'integrations', 'Fetch live data from your backend endpoint', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_shopify', 'Shopify Order & Customer Sync', 'integrations', 'Push WhatsApp leads & orders to Shopify webhook', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_woocommerce', 'WooCommerce Webhook Sync', 'integrations', 'Sync WhatsApp store inquiries to WooCommerce', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_hubspot', 'HubSpot CRM Contact Sync', 'integrations', 'Create/update HubSpot contact & timeline via webhook', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_salesforce', 'Salesforce Lead Sync', 'integrations', 'Push qualified WhatsApp leads to Salesforce', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_zoho', 'Zoho CRM Lead Sync', 'integrations', 'Send leads & tickets straight into Zoho CRM', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_pipedrive', 'Pipedrive Deal Sync', 'integrations', 'Create new Pipedrive deals from WhatsApp chats', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_notion', 'Notion Database Row', 'integrations', 'Log tickets, leads, or notes into Notion via hook', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_airtable', 'Airtable Record Sync', 'integrations', 'Push structured bot answers to Airtable base', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_slack', 'Slack Channel Alert', 'integrations', 'Post instant notification into a Slack channel', 'free', {
-    defaultConfig: { url: 'https://hooks.slack.com/services/' },
-    fields: ['url']
-  }),
-  defNode('sync_discord', 'Discord Webhook Alert', 'integrations', 'Send new lead/ticket embed to Discord server', 'free', {
-    defaultConfig: { url: 'https://discord.com/api/webhooks/' },
-    fields: ['url']
-  }),
-  defNode('sync_zapier', 'Trigger Zapier Zap', 'integrations', 'Send payload to Zapier Catch Hook (7,000+ apps)', 'free', {
-    defaultConfig: { url: 'https://hooks.zapier.com/hooks/catch/' },
-    fields: ['url']
-  }),
-  defNode('sync_make', 'Trigger Make.com Scenario', 'integrations', 'Send payload to Make (Integromat) custom webhook', 'free', {
-    defaultConfig: { url: 'https://hook.eu1.make.com/' },
-    fields: ['url']
-  }),
-  defNode('sync_n8n_external', 'Trigger External n8n Flow', 'integrations', 'Bridge Whape directly into your self-hosted n8n webhook', 'free', {
+  defNode('http_get_fetch', 'HTTP GET API Request', 'integrations', 'Fetch live data from your own backend endpoint', 'pro', {
     defaultConfig: { url: 'https://' },
     fields: ['url']
   }),
   defNode('sync_telegram_fwd', 'Forward Alert to Telegram', 'integrations', 'Forward WhatsApp VIP lead to your Telegram Bot', 'free', {
     defaultConfig: { alertText: 'Forwarded WhatsApp inquiry to Telegram team.' },
     fields: ['alertText']
-  }),
-  defNode('sync_freshdesk', 'Freshdesk / Zendesk Ticket Hook', 'integrations', 'Push WhatsApp support tickets to Freshdesk/Zendesk', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
-  }),
-  defNode('sync_jira_linear', 'Jira / Linear Issue Hook', 'integrations', 'Create engineering bug ticket from WhatsApp chat', 'pro', {
-    defaultConfig: { url: 'https://' },
-    fields: ['url']
   }),
 
   // ---- 13. INDUSTRY PLAYBOOKS (14) ----

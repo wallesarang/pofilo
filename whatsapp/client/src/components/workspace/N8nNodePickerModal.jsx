@@ -98,7 +98,7 @@ export default function N8nNodePickerModal({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${BLOCK_LIBRARY.length} actions... (buttons, ticket, HubSpot, Shopify, UPI, booking, AI)`}
+                placeholder={`Search ${BLOCK_LIBRARY.length} actions... (buttons, catalog, ticket, UPI, Razorpay, booking, Wapp AI)`}
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs outline-none"
               />
             </div>
@@ -149,7 +149,7 @@ export default function N8nNodePickerModal({
           </div>
           {filtered.length === 0 ? (
             <div className="py-12 text-center text-xs text-[#7D7A72]">
-              No matching actions for "{query}". Try "buttons", "ticket", "Shopify", "HubSpot", "payment", or "AI".
+              No matching actions for "{query}". Try "buttons", "catalog", "ticket", "Razorpay", "Google Sheet", or "AI".
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
