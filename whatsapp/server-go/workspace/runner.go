@@ -717,13 +717,15 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 				Type:       "sheet_sync",
 				SourceName: auto.Name,
 				SheetRow: &SheetRowPayload{
-					Type:     "question",
-					Workflow: auto.Name,
-					Customer: custName,
-					Phone:    phone,
-					Field:    fieldLabel,
-					Answer:   lastAnswer,
-					Status:   statusVal,
+					Type:      "automation",
+					Workflow:  auto.Name,
+					Customer:  custName,
+					Phone:     phone,
+					Field:     fieldLabel,
+					Answer:    lastAnswer,
+					ImageURL:  cfgStr(cfg, "imageUrl"),
+					Status:    statusVal,
+					TargetTab: cfgStr(cfg, "sheetTab"),
 				},
 			})
 

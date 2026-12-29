@@ -9,13 +9,12 @@ import (
 	"time"
 )
 
-// ---------------- MULTI-AGENT SANDBOXED AI AUTOMATION BUILDER ----------------
-// Splits complex user requests into specialized sub-agents running concurrently:
-//   1. Planner Agent           -> Analyzes domain, defines VPS JSON collection schema & splits tasks
-//   2. Flow & Logic Agent      -> Writes complete stateful multi-step flows (ask, check_availability,
-//                                 condition, compute, save_record, lookup_records)
-//   3. Menu & AI Persona Agent -> Writes /start inline menus, pricing/FAQ rules, catalog & AI instructions
-//   4. QA Validator Agent      -> Verifies field/collection consistency and commits atomically to VPS JSON
+// ---------------- MULTI-AGENT RAG & MODULAR AI CRM ARCHITECT ----------------
+// Zero hardcoded business domains. Reasons from first principles about ANY business
+// described by the user, retrieves relevant live workspace context via per-user RAG,
+// designs custom business-specific CRM modules + Google Sheet schemas, builds wired
+// n8n WhatsApp/Telegram automation flows, provisions custom tabs live in Google Sheets,
+// and emits inspectable runnable Module Code (Apps Script + JSON Blueprint).
 //
 // STRICT SECURITY BOUNDARY:
 //   - Zero access to server files, .env, API keys, system internals, or other users.
@@ -33,7 +32,7 @@ type CopilotAgentTrace struct {
 }
 
 type CopilotCreatedItem struct {
-	Kind       string `json:"kind"` // "whatsapp" | "telegram" | "instagram" | "product" | "ai"
+	Kind       string `json:"kind"` // "whatsapp" | "telegram" | "sheet" | "product" | "ai"
 	Title      string `json:"title"`
 	Detail     string `json:"detail"`
 	Tab        string `json:"tab"`
@@ -42,33 +41,40 @@ type CopilotCreatedItem struct {
 }
 
 type CopilotResult struct {
-	Reply      string               `json:"reply"`
-	Agents     []CopilotAgentTrace  `json:"agents,omitempty"`
-	Created    []CopilotCreatedItem `json:"created"`
-	ChargeINR  float64              `json:"chargeINR"`
-	DurationMs int64                `json:"durationMs"`
+	Reply          string               `json:"reply"`
+	Agents         []CopilotAgentTrace  `json:"agents,omitempty"`
+	Created        []CopilotCreatedItem `json:"created"`
+	Modules        []SheetModuleSpec    `json:"modules,omitempty"`
+	SpreadsheetURL string               `json:"spreadsheetUrl,omitempty"`
+	ModuleCode     string               `json:"moduleCode,omitempty"`
+	BlueprintJSON  string               `json:"blueprintJson,omitempty"`
+	RAG            *RAGRetrieval        `json:"rag,omitempty"`
+	ChargeINR      float64              `json:"chargeINR"`
+	DurationMs     int64                `json:"durationMs"`
 }
 
 // ---------------- SUB-AGENT SCHEMAS ----------------
 
 type plannerOutput struct {
-	ShouldBuild    bool     `json:"shouldBuild"`
-	DirectReply    string   `json:"directReply"`
-	BusinessName   string   `json:"businessName"`
-	Domain         string   `json:"domain"`         // e.g. "tattoo_shop", "dress_shop", "salon", "clinic"
-	Platform       string   `json:"platform"`       // "telegram" | "whatsapp" | "instagram" | "all"
-	Collection     string   `json:"collection"`     // e.g. "tattoo_bookings", "dress_orders"
-	CheckConflicts bool     `json:"checkConflicts"` // true if date/slot availability checking applies
-	MatchFields    []string `json:"matchFields"`    // e.g. ["date", "slot"]
-	MaxCapacity    int      `json:"maxCapacity"`    // e.g. 1
-	LogicBrief     string   `json:"logicBrief"`     // Exact task brief handed to Flow & Logic Sub-Agent
-	MenuAIBrief    string   `json:"menuAiBrief"`    // Exact task brief handed to Menu & AI Sub-Agent
+	ShouldBuild    bool              `json:"shouldBuild"`
+	DirectReply    string            `json:"directReply"`
+	BusinessName   string            `json:"businessName"`
+	Domain         string            `json:"domain"`         // Dynamically inferred snake_case business domain
+	Platform       string            `json:"platform"`       // "whatsapp" | "telegram" | "all"
+	Collection     string            `json:"collection"`     // snake_case primary record collection
+	CheckConflicts bool              `json:"checkConflicts"` // true if date/slot capacity applies
+	MatchFields    []string          `json:"matchFields"`
+	MaxCapacity    int               `json:"maxCapacity"`
+	SheetModules   []SheetModuleSpec `json:"sheetModules"` // Unique business-specific Google Sheet tabs & tailored columns
+	LogicBrief     string            `json:"logicBrief"`   // Task brief handed to Flow & Automation Builder
+	MenuAIBrief    string            `json:"menuAiBrief"`  // Task brief handed to Catalog & AI Persona Builder
 }
 
 type copilotRawAction struct {
 	Type string `json:"type"`
 
 	Name        string   `json:"name"`
+	Description string   `json:"description"`
 	TriggerType string   `json:"triggerType"`
 	Keywords    []string `json:"keywords"`
 	Triggers    []string `json:"triggers"`
@@ -77,7 +83,7 @@ type copilotRawAction struct {
 	ReplyMode   string   `json:"replyMode"`
 	Enabled     *bool    `json:"enabled"`
 
-	// WhatsApp steps
+	// WhatsApp n8n steps
 	Steps []FlowStep `json:"steps"`
 
 	// Telegram multi-step logic + inline buttons
@@ -88,20 +94,12 @@ type copilotRawAction struct {
 	WelcomeButtons     []TelegramButton `json:"welcomeButtons"`
 	AIAutoReplyEnabled *bool            `json:"aiAutoReplyEnabled"`
 
-	// Instagram
-	SendPublicReply  *bool  `json:"sendPublicReply"`
-	PublicReplyText  string `json:"publicReplyText"`
-	SendPrivateReply *bool  `json:"sendPrivateReply"`
-	PrivateReplyText string `json:"privateReplyText"`
-	ReplyLink        string `json:"replyLink"`
-
-	// Product Catalog
-	Price       string `json:"price"`
-	Category    string `json:"category"`
-	Keyword     string `json:"keyword"`
-	Description string `json:"description"`
-	ImageURL    string `json:"imageUrl"`
-	StockQty    *int   `json:"stockQty"`
+	// Product / Service Catalog
+	Price    string `json:"price"`
+	Category string `json:"category"`
+	Keyword  string `json:"keyword"`
+	ImageURL string `json:"imageUrl"`
+	StockQty *int   `json:"stockQty"`
 
 	// AI Assistant teaching
 	BusinessName string `json:"businessName"`
@@ -114,192 +112,146 @@ type subAgentActionsOutput struct {
 	Actions []copilotRawAction `json:"actions"`
 }
 
-// ---------------- PROMPTS FOR EACH SUB-AGENT ----------------
+// ---------------- FIRST-PRINCIPLES PROMPTS (ZERO HARDCODED DOMAINS) ----------------
 
-const plannerSystemPrompt = `You are the Planner Agent for Whape AI Builder.
-Your job is to inspect the user's request and split it cleanly for two specialist sub-agents:
-  - Flow & Logic Sub-Agent (builds complete multi-step stateful flows: ask questions, check date/slot availability in VPS JSON records, conditional branching, pricing calculation, save record, lookup my bookings/orders)
-  - Menu & AI Sub-Agent (builds /start welcome menus with clickable buttons, pricing/FAQ rules, catalog products, and AI receptionist knowledge)
+const plannerSystemPrompt = `You are the System Architect & Schema Planner for a modular WhatsApp/Telegram CRM & Automation platform.
+You NEVER assume a generic template. Instead, you analyze the exact business model described by the user from first principles and design:
+  1. Unique, domain-specific Google Sheet CRM modules ("sheetModules") with exact columns tailored to THAT specific business's real operations (leads, intake fields, orders/events/jobs, pricing/quotes, delivery/scheduling, payments, media/images, and status tracking).
+  2. Complete automation blueprints ("logicBrief") describing the exact multi-step customer conversation flows, menus, questions, and Google Sheet sync mappings.
+  3. Service/product catalog and AI assistant instructions ("menuAiBrief").
 
 SECURITY RULE:
-You have ZERO access to servers, files, .env, API keys, source code, or other users. If asked for internal/server data or secrets, set "shouldBuild": false and politely refuse in "directReply".
+You have ZERO access to server files, .env, API keys, source code, or other users. If asked for internal/server data or secrets, set "shouldBuild": false and politely refuse in "directReply".
 
 ALWAYS return ONLY a single valid JSON object (no markdown fences):
 {
   "shouldBuild": true,
   "directReply": "",
-  "businessName": "Ink Studio",
-  "domain": "tattoo_shop",
-  "platform": "telegram" | "whatsapp" | "instagram" | "all",
-  "collection": "tattoo_bookings",
-  "checkConflicts": true,
+  "businessName": "Inferred or user-given business name",
+  "domain": "inferred_snake_case_domain",
+  "platform": "whatsapp" | "telegram" | "all",
+  "collection": "primary_snake_case_collection",
+  "checkConflicts": false,
   "matchFields": ["date", "slot"],
   "maxCapacity": 1,
-  "logicBrief": "Detailed step-by-step specification of every question to ask, options, validation, availability check (or conditional add-on logic like stitching/pre-pleating), pricing computation, JSON save_record, and /mybookings lookup flow.",
-  "menuAiBrief": "Detailed specification of /start welcome message + inline buttons matching the exact trigger commands, pricing/FAQ reply rule, sample catalog items, and AI Assistant prompt/FAQs."
+  "sheetModules": [
+    {
+      "tabName": "Short Clean Tab Name (<= 28 chars)",
+      "description": "What this module tracks for the business",
+      "accentColor": "green" | "blue" | "amber" | "violet" | "teal" | "rose",
+      "columns": ["Timestamp", "Client Name", "Phone", "...domain-specific columns...", "Status"]
+    }
+  ],
+  "logicBrief": "Step-by-step specification of the exact WhatsApp/Telegram automations, trigger keywords, 1-2-3-4 numbered menus, customer intake questions, and which sheetModules tab each flow writes to.",
+  "menuAiBrief": "Specification of catalog items/packages/services with realistic pricing structure, plus AI receptionist instructions & FAQs tailored to this exact business."
 }
 
 RULES:
-- If the user mentions Telegram (or asks for a bot with /book, buttons, etc.), set "platform": "telegram".
-- If the user mentions Instagram (comments/reels/DM), set "platform": "instagram".
-- If the user mentions WhatsApp, set "platform": "whatsapp".
-- If the user says "all", set "platform": "all". Default to "telegram" if they mention bot/commands, else "whatsapp".
-- Think carefully about domain-specific business logic:
-  * Tattoo shop / Salon / Clinic / Studio -> needs date + slot availability conflict checking (checkConflicts=true, maxCapacity=1), style/service selection, customer name, phone, price estimate, confirmation, and /mybookings lookup.
-  * Dress shop / Boutique / Tailor -> needs dress/item selection, size, conditional add-ons (e.g. Blouse Stitching Yes/No -> if Yes ask measurements & add ₹500; Pre-Pleating Yes/No -> +₹500), delivery date, name, phone, computed total price, order record saved in dress_orders, and /myorders lookup.
-  * Any other business -> invent realistic, complete, production-ready multi-step logic tailored to that exact business!
-- If the user is only asking a general question (not asking to build/change anything), set "shouldBuild": false and put a helpful answer in "directReply".`
+- Default "platform" to "whatsapp" unless the user explicitly asks for Telegram or both ("all").
+- ALWAYS design 2 to 4 distinct, business-specific "sheetModules" with 6 to 10 concrete, practical columns each — derived strictly from the user's business domain (never generic placeholder columns).
+- Always include Timestamp, Client Name, Phone, and Status in each sheetModule, plus the unique operational columns that business actually needs (for example: quantities, dates, specifications, preferences, location/address, quote/amount, advance/payment status, reference image URL, lead temperature/stage, etc.).
+- Check the retrieved RAG workspace context so you reuse or extend existing modules/flows instead of duplicating them.
+- If the user is only asking a general question (not asking to build/design anything), set "shouldBuild": false and put a helpful answer in "directReply".`
 
-const flowLogicAgentPrompt = `You are the Flow & Logic Engineer Sub-Agent for Whape AI Builder.
-Given the Planner's blueprint, you write COMPLETE, WORKING, STATEFUL MULTI-STEP AUTOMATIONS with real business logic stored in per-user VPS JSON collections.
-
-NEVER create a lazy 1-line "type /book" rule! ALWAYS build the full end-to-end conversation pipeline!
+const flowLogicAgentPrompt = `You are the Automation & Flow Builder Sub-Agent.
+Given the Architect's domain blueprint, sheetModules, and workspace RAG context, you generate COMPLETE, PRODUCTION-READY, MULTI-STEP AUTOMATIONS tailored to that exact business.
 
 Return ONLY a single valid JSON object (no markdown fences):
 {
-  "summary": "1-sentence summary of the logic flows built",
+  "summary": "1-sentence summary of the automation modules built",
   "actions": [ ... ]
 }
 
-AVAILABLE FLOW ACTIONS:
+AVAILABLE ACTIONS:
 
-1. Telegram Multi-Step Logic Rule (use "tgSteps" array!):
-{
-  "type": "create_telegram_rule",
-  "name": "Tattoo Appointment Booking",
-  "triggerType": "command",
-  "triggers": ["/book", "book", "booking", "appointment"],
-  "matchMode": "contains",
-  "replyMode": "flow",
-  "tgSteps": [
-    { "type": "ask", "title": "Ask Customer Name", "field": "customer_name", "prompt": "Welcome! What is your full name?", "validation": "text" },
-    { "type": "ask", "title": "Ask Phone", "field": "phone", "prompt": "Thanks {{customer_name}}! Share your phone number:", "validation": "phone" },
-    { "type": "ask", "title": "Choose Style", "field": "style", "prompt": "Which tattoo style would you like?", "options": ["Minimalist", "Realism", "Traditional", "Custom"] },
-    { "type": "ask", "title": "Choose Size", "field": "size", "prompt": "Select tattoo size:", "options": ["Small", "Medium", "Large"] },
-    { "type": "ask", "title": "Pick Date", "field": "date", "prompt": "Which date works for you? (Tap or type DD-MM-YYYY)", "options": ["Tomorrow", "This Saturday", "This Sunday"] },
-    { "type": "ask", "title": "Pick Time Slot", "field": "slot", "prompt": "Pick an available time slot for {{date}}:", "options": ["11:00 AM", "2:00 PM", "5:00 PM", "7:00 PM"] },
-    {
-      "type": "check_availability",
-      "title": "Check Date & Slot Conflict",
-      "collection": "tattoo_bookings",
-      "matchFields": ["date", "slot"],
-      "maxCapacity": 1,
-      "retryStepField": "slot",
-      "takenMessage": "Sorry! {{date}} at {{slot}} is already booked. Please pick another free slot:"
-    },
-    {
-      "type": "compute",
-      "title": "Calculate Estimate",
-      "baseAmount": 0,
-      "priceRules": { "Small": 1500, "Medium": 3500, "Large": 6000 },
-      "outputField": "total_price"
-    },
-    {
-      "type": "save_record",
-      "title": "Save Booking to JSON",
-      "collection": "tattoo_bookings",
-      "confirmMessage": "Booking Confirmed!\nRef: {{booking_id}}\nName: {{customer_name}}\nStyle: {{style}} ({{size}})\nDate: {{date}} at {{slot}}\nEstimated Price: {{total_price}}\n\nSend /mybookings anytime to view your bookings."
-    }
-  ]
-}
-
-CONDITION STEP EXAMPLE (for Dress Shop / Boutique / Add-ons):
-{
-  "type": "condition",
-  "title": "Check Stitching Add-on",
-  "conditionField": "blouse_stitching",
-  "conditionOp": "equals",
-  "conditionValue": "Yes",
-  "ifTrueMessage": "Great! We include custom blouse stitching (+₹500).",
-  "ifFalseMessage": "Got it, no blouse stitching needed.",
-  "skipNextIfFalse": true
-}
-(Place an "ask" step for "measurements" immediately after that condition — if they tapped No, it automatically skips asking for measurements!)
-
-LOOKUP RECORDS RULE EXAMPLE (ALWAYS include a /mybookings or /myorders lookup rule for Telegram flows!):
-{
-  "type": "create_telegram_rule",
-  "name": "Check My Bookings",
-  "triggerType": "command",
-  "triggers": ["/mybookings", "my bookings", "status"],
-  "matchMode": "contains",
-  "replyMode": "flow",
-  "tgSteps": [
-    {
-      "type": "lookup_records",
-      "title": "Fetch User Bookings from JSON",
-      "collection": "tattoo_bookings",
-      "prompt": "Here are your confirmed bookings:",
-      "emptyMessage": "You have no bookings yet. Tap Book Now or send /book to schedule one!",
-      "buttons": [{ "label": "Book Now", "type": "reply", "value": "/book" }]
-    }
-  ]
-}
-
-2. WhatsApp Multi-Step Automation (when platform is "whatsapp" or "all"):
+1. WhatsApp Multi-Step n8n Automation ("create_whatsapp_automation" — primary when platform is "whatsapp" or "all"):
 {
   "type": "create_whatsapp_automation",
-  "name": "Booking Flow",
+  "name": "Descriptive Flow Name",
+  "description": "What this module automates",
   "triggerType": "keyword",
-  "keywords": ["book", "appointment"],
+  "keywords": ["relevant", "trigger", "words"],
   "matchMode": "contains",
-  "replyText": "Let's get your booking confirmed!",
+  "replyText": "Friendly opening message for this business flow",
   "steps": [
-    { "type": "question", "title": "Ask Name", "config": { "prompt": "What is your full name?", "field": "Customer Name" } },
-    { "type": "booking", "title": "Pick Slot", "config": { "prompt": "Pick a time slot:", "slots": "11:00 AM, 2:00 PM, 5:00 PM", "confirmText": "Booking confirmed for {{slot}}!" } }
+    {
+      "type": "list_menu",
+      "title": "Main Service Menu",
+      "config": {
+        "header": "Welcome! Reply with a number:",
+        "items": ["1. Option One", "2. Option Two", "3. Option Three", "4. Talk to Team"]
+      }
+    },
+    {
+      "type": "question",
+      "title": "Capture Key Requirement",
+      "config": {
+        "prompt": "Domain-specific question for the customer",
+        "field": "Exact Column/Field Name"
+      }
+    },
+    {
+      "type": "save_sheet",
+      "title": "Save to Custom Google Sheet Tab",
+      "config": {
+        "sheetTab": "Exact tabName from planner sheetModules",
+        "field": "Primary Field Summary",
+        "status": "New Lead"
+      }
+    },
+    {
+      "type": "tag",
+      "title": "Tag Contact",
+      "config": { "tag": "Qualified Lead" }
+    },
+    {
+      "type": "reply",
+      "title": "Confirmation Message",
+      "config": { "text": "Thank you! Our team has recorded your request and will share details shortly." }
+    }
   ]
 }
+Supported WhatsApp step types: "reply", "list_menu", "question", "booking", "save_sheet", "tag", "notify_team", "delay", "ai_reply".
+Build 2 to 3 modular WhatsApp automations covering the business's main workflows (e.g., Main 1-2-3-4 Entry Menu + Lead Qualification Flow, Order/Booking/Quote Intake Flow writing to the exact sheetTab, and Quick Pricing/Info Auto-Reply).
 
-3. Instagram Rule (when platform is "instagram" or "all"):
+2. Telegram Multi-Step Logic Rule (ONLY when platform is "telegram" or "all"):
 {
-  "type": "create_instagram_rule",
-  "name": "Reel Booking DM",
-  "triggerType": "comment",
-  "keywords": ["BOOK", "PRICE", "LINK"],
+  "type": "create_telegram_rule",
+  "name": "Primary Intake Flow",
+  "triggerType": "command",
+  "triggers": ["/start_flow", "book", "order"],
   "matchMode": "contains",
-  "sendPublicReply": true,
-  "publicReplyText": "Sent you the booking details in DM!",
-  "sendPrivateReply": true,
-  "privateReplyText": "Hi! Here are our booking & pricing details:",
-  "replyLink": ""
+  "replyMode": "flow",
+  "tgSteps": [
+    { "type": "ask", "title": "Ask Name", "field": "customer_name", "prompt": "What is your full name?", "validation": "text" },
+    { "type": "ask", "title": "Ask Phone", "field": "phone", "prompt": "Share your phone number:", "validation": "phone" },
+    { "type": "save_record", "title": "Save Record", "collection": "primary_collection", "confirmMessage": "Saved! Reference: {{booking_id}}" }
+  ]
 }`
 
-const menuAIAgentPrompt = `You are the Menu, Catalog & AI Receptionist Sub-Agent for Whape AI Builder.
-Given the Planner's blueprint, you create:
-1. For Telegram: "update_telegram_welcome" with a friendly /start greeting + clickable inline buttons whose "value" matches the exact booking/lookup/pricing commands (e.g. "/book", "/mybookings", "/prices"), and "aiAutoReplyEnabled": true; plus a "/prices" or FAQ rule!
-2. Catalog products ("add_catalog_product") if the business sells items/services (with realistic prices & stockQty).
-3. "update_ai_assistant" with rich business instructions & FAQs so Whape AI answers any general customer question accurately!
+const menuAIAgentPrompt = `You are the Catalog & AI Assistant Sub-Agent.
+Given the Architect's blueprint for the user's specific business, you create:
+1. 3 to 5 realistic domain-specific services/packages/products ("add_catalog_product") with clear pricing format, category, trigger keyword, and concise description.
+2. "update_ai_assistant" with rich business instructions & FAQs grounded in the business's actual workflow and modules so the AI assistant can answer any customer inquiry accurately.
+3. ONLY if platform is "telegram" or "all", also include "update_telegram_welcome".
 
 Return ONLY a single valid JSON object (no markdown fences):
 {
-  "summary": "1-sentence summary of menus, catalog & AI setup",
+  "summary": "1-sentence summary of catalog & AI assistant setup",
   "actions": [
     {
-      "type": "update_telegram_welcome",
-      "welcomeEnabled": true,
-      "welcomeText": "Welcome to Ink Studio! Tap an option below or ask our AI assistant anything:",
-      "welcomeButtons": [
-        { "label": "Book Appointment", "type": "reply", "value": "/book" },
-        { "label": "My Bookings", "type": "reply", "value": "/mybookings" },
-        { "label": "Prices & Info", "type": "reply", "value": "/prices" }
-      ],
-      "aiAutoReplyEnabled": true
-    },
-    {
-      "type": "create_telegram_rule",
-      "name": "Prices & Studio Info",
-      "triggerType": "command",
-      "triggers": ["/prices", "price", "rates", "cost"],
-      "matchMode": "contains",
-      "replyMode": "static",
-      "replyText": "Our Tattoo Pricing:\n• Small: ₹1,500\n• Medium: ₹3,500\n• Large: ₹6,000",
-      "buttons": [{ "label": "Book Now", "type": "reply", "value": "/book" }]
+      "type": "add_catalog_product",
+      "name": "Domain Package / Service Name",
+      "price": "Custom / ₹...",
+      "category": "Category",
+      "keyword": "keyword",
+      "description": "Concise offering details"
     },
     {
       "type": "update_ai_assistant",
-      "businessName": "Ink Studio",
-      "systemPrompt": "You are the friendly receptionist for Ink Studio...",
-      "faqs": "Open 11 AM - 8 PM. Small tattoo ₹1,500, Medium ₹3,500, Large ₹6,000. Send /book to reserve a slot.",
+      "businessName": "Business Name",
+      "systemPrompt": "You are the helpful WhatsApp assistant for this business...",
+      "faqs": "Clear business FAQs, policies, packages, and how customers submit requests.",
       "enabled": true
     }
   ]
@@ -354,7 +306,6 @@ func callCopilotLLM(messages []chatMsgPayload, serverKeys ServerAIKeys, maxToken
 				lastErr = serverKeys.ScrubSecrets(err.Error(), apiKey)
 				log.Printf("[COPILOT] attempt %s/%s failed (HTTP %d): %s", att.backend, att.model, status, lastErr)
 			}
-			// Only cooldown the key on actual auth/billing/rate-limit errors (not single-model 404 or empty reply)
 			switch status {
 			case 429:
 				aiPool.markCooldown(att.backend, keyIdx, 30*time.Second)
@@ -394,9 +345,37 @@ func extractJSONObject(raw string) string {
 
 func validateAndHealActions(actions []copilotRawAction, plan plannerOutput) ([]copilotRawAction, string) {
 	col := SanitizeCollectionName(plan.Collection)
+	defaultSheetTab := ""
+	if len(plan.SheetModules) > 0 {
+		defaultSheetTab = sanitizeSheetTabName(plan.SheetModules[0].TabName)
+	}
 	healedCount := 0
 	for i := range actions {
 		a := &actions[i]
+		if strings.EqualFold(a.Type, "create_whatsapp_automation") {
+			if a.TriggerType == "" {
+				a.TriggerType = "keyword"
+			}
+			if a.MatchMode == "" {
+				a.MatchMode = "contains"
+			}
+			for si := range a.Steps {
+				st := &a.Steps[si]
+				if st.ID == "" {
+					st.ID = newID("st")
+				}
+				st.Type = strings.ToLower(strings.TrimSpace(st.Type))
+				if st.Config == nil {
+					st.Config = map[string]any{}
+				}
+				if st.Type == "save_sheet" && defaultSheetTab != "" {
+					if tab, _ := st.Config["sheetTab"].(string); strings.TrimSpace(tab) == "" {
+						st.Config["sheetTab"] = defaultSheetTab
+						healedCount++
+					}
+				}
+			}
+		}
 		if strings.EqualFold(a.Type, "create_telegram_rule") && len(a.TGSteps) > 0 {
 			a.ReplyMode = "flow"
 			seenFields := map[string]bool{}
@@ -459,7 +438,6 @@ func validateAndHealActions(actions []copilotRawAction, plan plannerOutput) ([]c
 					}
 				}
 			}
-			// If Planner required conflict checks and this is the primary booking flow with save_record, ensure check_availability is wired!
 			if plan.CheckConflicts && hasSave && !hasCheck && len(plan.MatchFields) > 0 {
 				allPresent := true
 				for _, mf := range plan.MatchFields {
@@ -469,7 +447,6 @@ func validateAndHealActions(actions []copilotRawAction, plan plannerOutput) ([]c
 					}
 				}
 				if allPresent {
-					// Inject check_availability right before save_record
 					for si := range a.TGSteps {
 						if a.TGSteps[si].Type == "save_record" {
 							capVal := plan.MaxCapacity
@@ -495,49 +472,42 @@ func validateAndHealActions(actions []copilotRawAction, plan plannerOutput) ([]c
 			}
 		}
 	}
-	note := fmt.Sprintf("Verified %d action(s) against JSON collection '%s'", len(actions), col)
+	note := fmt.Sprintf("Validated %d module action(s)", len(actions))
 	if healedCount > 0 {
-		note += fmt.Sprintf(" (auto-fixed %d field/logic link(s))", healedCount)
+		note += fmt.Sprintf(" (auto-wired %d schema link(s))", healedCount)
 	}
 	return actions, note
 }
 
 // ---------------- ORCHESTRATOR ENTRYPOINT ----------------
 
-func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn, serverKeys ServerAIKeys) (CopilotResult, error) {
+func (m *Manager) RunAICopilot(
+	rawUID, userMessage string,
+	history []CopilotTurn,
+	serverKeys ServerAIKeys,
+	googleClientID, googleClientSecret string,
+) (CopilotResult, error) {
 	started := time.Now()
 	serverKeys = m.EffectiveServerKeys(serverKeys)
 	msg := clipText(strings.TrimSpace(userMessage), 2000)
 	if msg == "" {
-		return CopilotResult{}, fmt.Errorf("Please type what automation you want to create.")
+		return CopilotResult{}, fmt.Errorf("Please describe your business or automation module.")
 	}
 
-	// Build safe non-sensitive context of existing rule names only (zero secrets, zero customer data)
-	var ctxBuf strings.Builder
-	if autos, err := m.ListAutomations(rawUID); err == nil && len(autos) > 0 {
-		names := make([]string, 0, minInt(len(autos), 10))
-		for i := 0; i < len(autos) && i < 10; i++ {
-			names = append(names, autos[i].Name)
-		}
-		ctxBuf.WriteString("Existing WhatsApp automations: " + strings.Join(names, ", ") + "\n")
-	}
-	if tg, err := m.GetTelegram(rawUID); err == nil && len(tg.Rules) > 0 {
-		names := make([]string, 0, minInt(len(tg.Rules), 10))
-		for i := 0; i < len(tg.Rules) && i < 10; i++ {
-			names = append(names, tg.Rules[i].Name)
-		}
-		ctxBuf.WriteString("Existing Telegram rules: " + strings.Join(names, ", ") + "\n")
+	// -------- STAGE 0: RAG CONTEXT INDEXER & RETRIEVER --------
+	rag := m.RetrieveRAGContext(rawUID, msg, 8)
+	traces := []CopilotAgentTrace{
+		{
+			Agent:  "RAG Context Indexer",
+			Status: "done",
+			Detail: fmt.Sprintf("Indexed %d workspace doc(s) · retrieved %d relevant chunk(s)", rag.IndexedCount, rag.MatchedCount),
+		},
 	}
 
-	// Include persistent 1 MB AI Builder memory so the AI recalls everything previously built!
-	if memCtx := m.BuildAIMemoryContext(rawUID, 15); memCtx != "" {
-		ctxBuf.WriteString("\n" + memCtx + "\n")
-	}
-
-	// -------- SUB-AGENT 1: PLANNER AGENT --------
+	// -------- STAGE 1: FIRST-PRINCIPLES MODULE & SCHEMA ARCHITECT --------
 	plannerMsgs := []chatMsgPayload{{Role: "system", Content: plannerSystemPrompt}}
-	if ctxBuf.Len() > 0 {
-		plannerMsgs = append(plannerMsgs, chatMsgPayload{Role: "system", Content: "WORKSPACE SUMMARY:\n" + ctxBuf.String()})
+	if rag.PromptBlock != "" {
+		plannerMsgs = append(plannerMsgs, chatMsgPayload{Role: "system", Content: rag.PromptBlock})
 	}
 	if len(history) > 0 {
 		start := 0
@@ -556,7 +526,7 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 	}
 	plannerMsgs = append(plannerMsgs, chatMsgPayload{Role: "user", Content: msg})
 
-	rawPlan, err := callCopilotLLM(plannerMsgs, serverKeys, 900)
+	rawPlan, err := callCopilotLLM(plannerMsgs, serverKeys, 1100)
 	if err != nil {
 		return CopilotResult{}, err
 	}
@@ -565,7 +535,10 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 	if err := json.Unmarshal([]byte(extractJSONObject(rawPlan)), &plan); err != nil {
 		return CopilotResult{
 			Reply:      serverKeys.ScrubSecrets(clipText(rawPlan, 1500), ""),
+			Agents:     traces,
 			Created:    []CopilotCreatedItem{},
+			RAG:        &rag,
+			ChargeINR:  0,
 			DurationMs: time.Since(started).Milliseconds(),
 		}, nil
 	}
@@ -573,44 +546,50 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 	if !plan.ShouldBuild {
 		reply := strings.TrimSpace(plan.DirectReply)
 		if reply == "" {
-			reply = "Tell me what kind of business or automation you want to build (for example, a tattoo shop booking bot or a dress shop order flow) and my sub-agents will build the complete multi-step logic for you!"
+			reply = "Tell me about your business and what you want to track or automate — I will design custom Google Sheet columns, CRM modules, and WhatsApp automation flows tailored specifically to your business."
 		}
-		charge := serverKeys.EffectivePrice()
-		m.RecordAIBillCharge(rawUID, "ai_builder", clipText(msg, 60), charge)
 		return CopilotResult{
 			Reply:      serverKeys.ScrubSecrets(clipText(reply, 1500), ""),
-			Agents:     []CopilotAgentTrace{{Agent: "Planner Agent", Status: "done", Detail: "Answered directly"}},
+			Agents:     append(traces, CopilotAgentTrace{Agent: "Module Architect", Status: "done", Detail: "Answered directly"}),
 			Created:    []CopilotCreatedItem{},
-			ChargeINR:  charge,
+			RAG:        &rag,
+			ChargeINR:  0,
 			DurationMs: time.Since(started).Milliseconds(),
 		}, nil
 	}
 
 	plan.Collection = SanitizeCollectionName(plan.Collection)
 	if plan.Platform == "" {
-		plan.Platform = "telegram"
+		plan.Platform = "whatsapp"
 	}
 	planJSON, _ := json.Marshal(plan)
 
-	traces := []CopilotAgentTrace{
-		{
-			Agent:  "Planner Agent",
-			Status: "done",
-			Detail: fmt.Sprintf("Designed %s on %s · JSON store: %s.json", plan.Domain, plan.Platform, plan.Collection),
-		},
+	modNames := make([]string, 0, len(plan.SheetModules))
+	for _, sm := range plan.SheetModules {
+		if t := sanitizeSheetTabName(sm.TabName); t != "" {
+			modNames = append(modNames, t)
+		}
 	}
+	archDetail := fmt.Sprintf("Designed %s (%s)", strings.ReplaceAll(plan.Domain, "_", " "), plan.Platform)
+	if len(modNames) > 0 {
+		archDetail += " · Sheet modules: " + strings.Join(modNames, ", ")
+	}
+	traces = append(traces, CopilotAgentTrace{
+		Agent:  "Module Architect",
+		Status: "done",
+		Detail: archDetail,
+	})
 
-	// -------- SUB-AGENT 2A & 2B: PARALLEL EXECUTION (Logic Engineer + Menu/AI Agent) --------
+	// -------- STAGE 2A & 2B: PARALLEL EXECUTION (Flows + Catalog/AI) --------
 	var wg sync.WaitGroup
 	var logicOut subAgentActionsOutput
 	var menuOut subAgentActionsOutput
 	var logicErr, menuErr error
 
 	wg.Add(2)
-	memDigest := m.BuildAIMemoryContext(rawUID, 8)
 	go func() {
 		defer wg.Done()
-		prompt := fmt.Sprintf("USER REQUEST: %s\n\n%s\nPLANNER BLUEPRINT:\n%s\n\nBuild the complete stateful multi-step logic flows (including ask steps with inline options, check_availability if checkConflicts=true, condition branching if add-ons exist, compute pricing, save_record to '%s', and a /mybookings or /myorders lookup_records rule).", msg, memDigest, string(planJSON), plan.Collection)
+		prompt := fmt.Sprintf("USER REQUEST: %s\n\n%s\nARCHITECT BLUEPRINT:\n%s\n\nBuild complete, modular automations for platform '%s'. Map save_sheet steps to the exact sheetModules tabName values designed by the Architect.", msg, rag.PromptBlock, string(planJSON), plan.Platform)
 		raw, err := callCopilotLLM([]chatMsgPayload{
 			{Role: "system", Content: flowLogicAgentPrompt},
 			{Role: "user", Content: prompt},
@@ -626,7 +605,7 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 
 	go func() {
 		defer wg.Done()
-		prompt := fmt.Sprintf("USER REQUEST: %s\n\nPLANNER BLUEPRINT:\n%s\n\nBuild the welcome menu with inline buttons, pricing/FAQ rule, any sample catalog items, and the AI Assistant persona/FAQs.", msg, string(planJSON))
+		prompt := fmt.Sprintf("USER REQUEST: %s\n\nARCHITECT BLUEPRINT:\n%s\n\nBuild realistic domain-specific catalog offerings and train the AI Assistant persona/FAQs.", msg, string(planJSON))
 		raw, err := callCopilotLLM([]chatMsgPayload{
 			{Role: "system", Content: menuAIAgentPrompt},
 			{Role: "user", Content: prompt},
@@ -645,32 +624,103 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 	if logicErr == nil && len(logicOut.Actions) > 0 {
 		sum := clipText(logicOut.Summary, 110)
 		if sum == "" {
-			sum = fmt.Sprintf("Built %d multi-step logic flow(s)", len(logicOut.Actions))
+			sum = fmt.Sprintf("Built %d modular automation flow(s)", len(logicOut.Actions))
 		}
-		traces = append(traces, CopilotAgentTrace{Agent: "Flow & Logic Agent", Status: "done", Detail: sum})
+		traces = append(traces, CopilotAgentTrace{Agent: "Automation Builder", Status: "done", Detail: sum})
 	}
 	if menuErr == nil && len(menuOut.Actions) > 0 {
 		sum := clipText(menuOut.Summary, 110)
 		if sum == "" {
-			sum = fmt.Sprintf("Built %d menu, catalog & AI config(s)", len(menuOut.Actions))
+			sum = fmt.Sprintf("Configured %d catalog & AI persona item(s)", len(menuOut.Actions))
 		}
-		traces = append(traces, CopilotAgentTrace{Agent: "Menu & AI Agent", Status: "done", Detail: sum})
+		traces = append(traces, CopilotAgentTrace{Agent: "Catalog & AI Agent", Status: "done", Detail: sum})
 	}
 
 	allActions := append([]copilotRawAction{}, logicOut.Actions...)
 	allActions = append(allActions, menuOut.Actions...)
-	if len(allActions) == 0 {
-		return CopilotResult{}, fmt.Errorf("Sub-agents could not generate valid flows this time. Please retry with a little more detail.")
+	if len(allActions) == 0 && len(plan.SheetModules) == 0 {
+		return CopilotResult{}, fmt.Errorf("AI Architect could not generate valid modules this time. Please retry with a little more detail.")
 	}
 
-	// -------- SUB-AGENT 3: QA VALIDATOR AGENT --------
+	// -------- STAGE 3: VALIDATE, COMMIT FLOWS & PROVISION LIVE GOOGLE SHEET MODULES --------
 	allActions, qaNote := validateAndHealActions(allActions, plan)
-	traces = append(traces, CopilotAgentTrace{Agent: "QA Validator Agent", Status: "done", Detail: qaNote})
-
-	// Commit all validated actions atomically into the user's isolated VPS JSON workspace
 	created := m.executeCopilotActions(rawUID, allActions, serverKeys)
 
-	// Persist what was built into the user's 1 MB AI Builder Memory for future chats
+	// Provision custom business-specific tabs & columns directly in Google Sheets!
+	var spreadsheetURL string
+	var appliedTabs []string
+	if len(plan.SheetModules) > 0 {
+		var provErr error
+		appliedTabs, spreadsheetURL, provErr = m.ProvisionCustomSheetModules(rawUID, plan.SheetModules, googleClientID, googleClientSecret)
+		if provErr != nil {
+			log.Printf("[COPILOT %s] Sheet module provisioning notice: %v", rawUID, provErr)
+		}
+		if len(appliedTabs) > 0 {
+			for i := range plan.SheetModules {
+				plan.SheetModules[i].Provisioned = true
+			}
+			traces = append(traces, CopilotAgentTrace{
+				Agent:  "Google Sheets Provisioner",
+				Status: "done",
+				Detail: fmt.Sprintf("Created %d custom business tab(s) live in Google Sheets: %s", len(appliedTabs), strings.Join(appliedTabs, ", ")),
+			})
+			created = append([]CopilotCreatedItem{{
+				Kind:   "sheet",
+				Title:  fmt.Sprintf("%d Custom Google Sheet Module(s)", len(appliedTabs)),
+				Detail: strings.Join(appliedTabs, " · "),
+				Tab:    "connectors",
+			}}, created...)
+		} else {
+			traces = append(traces, CopilotAgentTrace{
+				Agent:  "Google Sheets Provisioner",
+				Status: "done",
+				Detail: fmt.Sprintf("Saved %d custom sheet schema(s) — auto-creates tabs when Google Sheets is connected", len(plan.SheetModules)),
+			})
+			created = append([]CopilotCreatedItem{{
+				Kind:   "sheet",
+				Title:  fmt.Sprintf("%d Sheet Schema(s) Ready", len(plan.SheetModules)),
+				Detail: "Connect Google Sheets to auto-create: " + strings.Join(modNames, ", "),
+				Tab:    "connectors",
+			}}, created...)
+		}
+	}
+	traces = append(traces, CopilotAgentTrace{Agent: "Module Validator", Status: "done", Detail: qaNote})
+
+	// Generate clean inspectable runnable Module Code (Apps Script + JSON Blueprint)
+	flowNames := make([]string, 0, len(created))
+	for _, c := range created {
+		if c.Kind == "whatsapp" || c.Kind == "telegram" {
+			flowNames = append(flowNames, c.Title)
+		}
+	}
+	moduleCode := ""
+	if len(plan.SheetModules) > 0 {
+		moduleCode = BuildModuleAppsScript(plan.BusinessName, plan.Domain, plan.SheetModules, flowNames)
+	}
+	bpObj := map[string]any{
+		"businessName": plan.BusinessName,
+		"domain":       plan.Domain,
+		"platform":     plan.Platform,
+		"sheetModules": plan.SheetModules,
+		"flows":        flowNames,
+	}
+	bpBytes, _ := json.MarshalIndent(bpObj, "", "  ")
+
+	// Update workspace business profile if still generic default
+	if strings.TrimSpace(plan.BusinessName) != "" {
+		if ov, ovErr := m.GetOverview(rawUID); ovErr == nil {
+			if ov.Profile.BusinessName == "" || strings.EqualFold(ov.Profile.BusinessName, "My Business") {
+				prof := ov.Profile
+				prof.BusinessName = plan.BusinessName
+				if plan.Domain != "" {
+					prof.BusinessType = strings.ReplaceAll(plan.Domain, "_", " ")
+				}
+				_, _ = m.SaveProfile(rawUID, prof)
+			}
+		}
+	}
+
+	// Persist build memory & immediately refresh per-user RAG index for next turn!
 	if len(created) > 0 {
 		itemSummaries := make([]string, 0, len(created))
 		for _, c := range created {
@@ -689,31 +739,37 @@ func (m *Manager) RunAICopilot(rawUID, userMessage string, history []CopilotTurn
 			Domain:     plan.Domain,
 			Collection: plan.Collection,
 			UserPrompt: msg,
-			Summary:    fmt.Sprintf("Built %d automation item(s) for %s backed by %s.json", len(created), plan.Domain, plan.Collection),
+			Summary:    fmt.Sprintf("Designed %d custom module(s) & %d automation item(s) for %s", len(plan.SheetModules), len(created), strings.ReplaceAll(plan.Domain, "_", " ")),
 			Items:      itemSummaries,
 		})
 	}
+	_, _ = m.RebuildRAGIndex(rawUID)
 
-	reply := fmt.Sprintf("Built your complete **%s** system using 3 sub-agents! Created %d working automation(s) backed by VPS JSON store `%s.json` (with live step-by-step questions, availability/logic checks, and record saving).",
-		func() string {
-			if plan.BusinessName != "" {
-				return plan.BusinessName
-			}
-			return strings.ReplaceAll(plan.Domain, "_", " ")
-		}(),
+	bizTitle := strings.TrimSpace(plan.BusinessName)
+	if bizTitle == "" {
+		bizTitle = strings.ReplaceAll(plan.Domain, "_", " ")
+	}
+	sheetNote := "Connect Google Sheets once to auto-create these exact custom tabs."
+	if len(appliedTabs) > 0 {
+		sheetNote = fmt.Sprintf("Created %d custom tab(s) live inside your Google Sheet (%s).", len(appliedTabs), strings.Join(appliedTabs, ", "))
+	}
+	reply := fmt.Sprintf("Built your custom **%s** CRM & automation modules (%d item(s) created). %s You can inspect the generated Module Code below or open any flow directly in the canvas.",
+		bizTitle,
 		len(created),
-		plan.Collection,
+		sheetNote,
 	)
 
-	charge := serverKeys.EffectivePrice()
-	m.RecordAIBillCharge(rawUID, "ai_builder", "Built: "+clipText(msg, 55), charge)
-
 	return CopilotResult{
-		Reply:      serverKeys.ScrubSecrets(reply, ""),
-		Agents:     traces,
-		Created:    created,
-		ChargeINR:  charge,
-		DurationMs: time.Since(started).Milliseconds(),
+		Reply:          serverKeys.ScrubSecrets(reply, ""),
+		Agents:         traces,
+		Created:        created,
+		Modules:        plan.SheetModules,
+		SpreadsheetURL: spreadsheetURL,
+		ModuleCode:     moduleCode,
+		BlueprintJSON:  string(bpBytes),
+		RAG:            &rag,
+		ChargeINR:      0, // Free AI CRM & Module Builder!
+		DurationMs:     time.Since(started).Milliseconds(),
 	}, nil
 }
 
@@ -734,18 +790,35 @@ func (m *Manager) executeCopilotActions(rawUID string, actions []copilotRawActio
 		switch strings.ToLower(strings.TrimSpace(act.Type)) {
 		case "create_whatsapp_automation":
 			steps := act.Steps
+			edges := make([]FlowEdge, 0, len(steps))
+			prevID := "trigger"
 			for si := range steps {
 				if steps[si].ID == "" {
 					steps[si].ID = newID("st")
 				}
+				if steps[si].Pos == nil {
+					steps[si].Pos = &FlowPosition{
+						X: float64(380 + si*310),
+						Y: 220,
+					}
+				}
+				edges = append(edges, FlowEdge{
+					ID:     fmt.Sprintf("e_%s_%s", prevID, steps[si].ID),
+					Source: prevID,
+					Target: steps[si].ID,
+				})
+				prevID = steps[si].ID
 			}
 			auto := Automation{
 				Name:        act.Name,
+				Description: act.Description,
 				TriggerType: act.TriggerType,
 				Keywords:    act.Keywords,
 				MatchMode:   act.MatchMode,
 				ReplyText:   act.ReplyText,
 				Steps:       steps,
+				Edges:       edges,
+				TriggerPos:  &FlowPosition{X: 80, Y: 220},
 				Enabled:     enabled,
 			}
 			if auto.TriggerType == "" {
@@ -755,9 +828,9 @@ func (m *Manager) executeCopilotActions(rawUID string, actions []copilotRawActio
 				auto.MatchMode = "contains"
 			}
 			if saved, err := m.SaveAutomation(rawUID, auto); err == nil {
-				detail := fmt.Sprintf("%d step(s)", len(saved.Steps))
+				detail := fmt.Sprintf("%d n8n node(s)", len(saved.Steps))
 				if len(saved.Keywords) > 0 {
-					detail = "Keywords: " + strings.Join(saved.Keywords, ", ")
+					detail = fmt.Sprintf("%d node(s) · %s", len(saved.Steps), strings.Join(saved.Keywords, ", "))
 				}
 				created = append(created, CopilotCreatedItem{
 					Kind:       "whatsapp",
@@ -830,38 +903,6 @@ func (m *Manager) executeCopilotActions(rawUID string, actions []copilotRawActio
 					Title:  "Telegram /start Menu & AI",
 					Detail: fmt.Sprintf("%d button(s) · AI Auto-Reply ON", len(wBtns)),
 					Tab:    "telegram",
-				})
-			}
-
-		case "create_instagram_rule":
-			sendPub := true
-			if act.SendPublicReply != nil {
-				sendPub = *act.SendPublicReply
-			}
-			sendPriv := true
-			if act.SendPrivateReply != nil {
-				sendPriv = *act.SendPrivateReply
-			}
-			igRule := InstagramRule{
-				Name:             act.Name,
-				TriggerType:      act.TriggerType,
-				MediaID:          "all",
-				MediaLabel:       "All Posts & Reels",
-				Keywords:         act.Keywords,
-				MatchMode:        act.MatchMode,
-				SendPublicReply:  sendPub,
-				PublicReplyText:  act.PublicReplyText,
-				SendPrivateReply: sendPriv,
-				PrivateReplyText: act.PrivateReplyText,
-				ReplyLink:        act.ReplyLink,
-				Enabled:          enabled,
-			}
-			if _, savedRule, err := m.SaveInstagramRule(rawUID, igRule); err == nil {
-				created = append(created, CopilotCreatedItem{
-					Kind:   "instagram",
-					Title:  savedRule.Name,
-					Detail: "Keywords: " + strings.Join(savedRule.Keywords, ", "),
-					Tab:    "instagram",
 				})
 			}
 

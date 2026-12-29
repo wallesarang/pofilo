@@ -2234,7 +2234,7 @@ func main() {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Type what automation you want to create."})
 			return
 		}
-		res, err := wsMgr.RunAICopilot(uid, body.Message, body.History, serverAIKeys)
+		res, err := wsMgr.RunAICopilot(uid, body.Message, body.History, serverAIKeys, cfg.GoogleClientID, cfg.GoogleClientSecret)
 		if err != nil {
 			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
 			return

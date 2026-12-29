@@ -30,9 +30,10 @@ type GoogleSheetConnector struct {
 	SyncBookings    bool   `json:"syncBookings"`
 	SyncQuestions   bool   `json:"syncQuestions"`
 	SyncNewLeads    bool   `json:"syncNewLeads"`
-	RowsSynced      int    `json:"rowsSynced"`
-	LastSyncedAt    string `json:"lastSyncedAt,omitempty"`
-	LastSyncError   string `json:"lastSyncError,omitempty"`
+	RowsSynced      int               `json:"rowsSynced"`
+	LastSyncedAt    string            `json:"lastSyncedAt,omitempty"`
+	LastSyncError   string            `json:"lastSyncError,omitempty"`
+	CustomModules   []SheetModuleSpec `json:"customModules,omitempty"`
 
 	// Private OAuth tokens (stored on disk with 0600; scrubbed by Safe() before sending to client)
 	AccessToken  string `json:"accessToken,omitempty"`
@@ -64,15 +65,17 @@ func (c ConnectorsConfig) Safe() ConnectorsConfig {
 }
 
 type SheetRowPayload struct {
-	Timestamp string `json:"timestamp"`
-	Type      string `json:"type"` // "booking" | "question" | "lead" | "automation" | "media" | "test"
-	Workflow  string `json:"workflow"`
-	Customer  string `json:"customer"`
-	Phone     string `json:"phone"`
-	Field     string `json:"field"`
-	Answer    string `json:"answer"`
-	ImageURL  string `json:"imageUrl,omitempty"`
-	Status    string `json:"status"`
+	Timestamp     string `json:"timestamp"`
+	Type          string `json:"type"` // "booking" | "question" | "lead" | "automation" | "media" | "test"
+	Workflow      string `json:"workflow"`
+	Customer      string `json:"customer"`
+	Phone         string `json:"phone"`
+	Field         string `json:"field"`
+	Answer        string `json:"answer"`
+	ImageURL      string `json:"imageUrl,omitempty"`
+	Status        string `json:"status"`
+	TargetTab     string `json:"targetTab,omitempty"`
+	DynamicValues []any  `json:"dynamicValues,omitempty"`
 }
 
 func defaultConnectors() ConnectorsConfig {
@@ -789,7 +792,6 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 	}
 	l := m.userLock(uid)
 	l.Lock()
-	defer l.Unlock()
 
 	path := filepath.Join(dir, "connectors.json")
 	cur := readJSONFile(path, defaultConnectors())
@@ -801,7 +803,410 @@ func (m *Manager) CreateOrganizedGoogleSheet(rawUID, customTitle, clientID, clie
 	cur.GoogleSheet.LastSyncError = ""
 	cur.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 
-	return cur, writeJSONAtomic(path, cur)
+	savedModules := append([]SheetModuleSpec{}, cur.GoogleSheet.CustomModules...)
+	writeErr := writeJSONAtomic(path, cur)
+	l.Unlock()
+	if writeErr != nil {
+		return cur, writeErr
+	}
+	// If AI Builder already planned custom business modules before Google was connected, provision them now!
+	if len(savedModules) > 0 {
+		_, _, _ = m.ProvisionCustomSheetModules(rawUID, savedModules, clientID, clientSecret)
+		if refreshed, rErr := m.GetConnectors(rawUID); rErr == nil {
+			return refreshed, nil
+		}
+	}
+	return cur, nil
+}
+
+func sanitizeSheetTabName(raw string) string {
+	s := strings.TrimSpace(raw)
+	for _, bad := range []string{":", "\\", "/", "?", "*", "[", "]", "'"} {
+		s = strings.ReplaceAll(s, bad, " ")
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 36 {
+		s = strings.TrimSpace(s[:36])
+	}
+	return s
+}
+
+func tabAccentRGB(name string) map[string]any {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "blue":
+		return map[string]any{"red": 0.15, "green": 0.39, "blue": 0.92}
+	case "amber":
+		return map[string]any{"red": 0.96, "green": 0.62, "blue": 0.04}
+	case "violet":
+		return map[string]any{"red": 0.49, "green": 0.23, "blue": 0.93}
+	case "rose":
+		return map[string]any{"red": 0.88, "green": 0.11, "blue": 0.28}
+	case "teal":
+		return map[string]any{"red": 0.05, "green": 0.58, "blue": 0.53}
+	default:
+		return map[string]any{"red": 0.06, "green": 0.62, "blue": 0.35}
+	}
+}
+
+func colIndexToLetter(n int) string {
+	if n < 1 {
+		return "A"
+	}
+	res := ""
+	for n > 0 {
+		n--
+		res = string(rune('A'+(n%26))) + res
+		n /= 26
+	}
+	return res
+}
+
+// ProvisionCustomSheetModules saves custom business-specific CRM sheet modules and,
+// when Google Sheets is connected, dynamically creates the tabs, headers, styling,
+// and Summary COUNTA rows inside the user's live Google Sheet!
+func (m *Manager) ProvisionCustomSheetModules(rawUID string, modules []SheetModuleSpec, clientID, clientSecret string) ([]string, string, error) {
+	cleaned := make([]SheetModuleSpec, 0, len(modules))
+	seenTab := map[string]bool{}
+	for _, mod := range modules {
+		tab := sanitizeSheetTabName(mod.TabName)
+		if tab == "" || seenTab[strings.ToLower(tab)] {
+			continue
+		}
+		seenTab[strings.ToLower(tab)] = true
+		cols := make([]string, 0, len(mod.Columns))
+		seenCol := map[string]bool{}
+		for _, c := range mod.Columns {
+			cc := clipText(strings.TrimSpace(c), 42)
+			if cc != "" && !seenCol[strings.ToLower(cc)] {
+				seenCol[strings.ToLower(cc)] = true
+				cols = append(cols, cc)
+			}
+			if len(cols) >= 14 {
+				break
+			}
+		}
+		if len(cols) == 0 {
+			cols = []string{"Timestamp", "Client Name", "Phone", "Details", "Status"}
+		}
+		cleaned = append(cleaned, SheetModuleSpec{
+			TabName:     tab,
+			Description: clipText(strings.TrimSpace(mod.Description), 140),
+			Columns:     cols,
+			AccentColor: strings.TrimSpace(mod.AccentColor),
+		})
+		if len(cleaned) >= 8 {
+			break
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil, "", nil
+	}
+
+	// 1. Always merge & persist into connectors.json (so even if Google isn't connected yet, schema is ready!)
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return nil, "", err
+	}
+	l := m.userLock(uid)
+	l.Lock()
+	path := filepath.Join(dir, "connectors.json")
+	cur := readJSONFile(path, defaultConnectors())
+	existingIdx := map[string]int{}
+	for i, ex := range cur.GoogleSheet.CustomModules {
+		existingIdx[strings.ToLower(ex.TabName)] = i
+	}
+	for _, mod := range cleaned {
+		key := strings.ToLower(mod.TabName)
+		if idx, ok := existingIdx[key]; ok {
+			mod.Provisioned = cur.GoogleSheet.CustomModules[idx].Provisioned
+			cur.GoogleSheet.CustomModules[idx] = mod
+		} else {
+			cur.GoogleSheet.CustomModules = append(cur.GoogleSheet.CustomModules, mod)
+			existingIdx[key] = len(cur.GoogleSheet.CustomModules) - 1
+		}
+	}
+	if len(cur.GoogleSheet.CustomModules) > 20 {
+		cur.GoogleSheet.CustomModules = cur.GoogleSheet.CustomModules[len(cur.GoogleSheet.CustomModules)-20:]
+	}
+	cur.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	_ = writeJSONAtomic(path, cur)
+	googleLinked := cur.GoogleSheet.GoogleConnected
+	spreadsheetID := cur.GoogleSheet.SpreadsheetID
+	spreadsheetURL := cur.GoogleSheet.SpreadsheetURL
+	l.Unlock()
+
+	if !googleLinked {
+		return nil, "", nil
+	}
+
+	// Auto-create base spreadsheet if Google is linked but spreadsheet missing
+	if spreadsheetID == "" {
+		createdCfg, cErr := m.CreateOrganizedGoogleSheet(rawUID, "", clientID, clientSecret)
+		if cErr != nil {
+			return nil, "", cErr
+		}
+		spreadsheetID = createdCfg.GoogleSheet.SpreadsheetID
+		spreadsheetURL = createdCfg.GoogleSheet.SpreadsheetURL
+	}
+
+	accessToken, tokErr := m.getFreshGoogleToken(rawUID, clientID, clientSecret)
+	if tokErr != nil {
+		return nil, spreadsheetURL, tokErr
+	}
+
+	client := &http.Client{Timeout: 20 * time.Second}
+
+	// 2. Inspect existing tabs in the user's live Google Sheet
+	metaURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s?fields=sheets.properties(sheetId,title),spreadsheetUrl", url.PathEscape(spreadsheetID))
+	metaReq, _ := http.NewRequest("GET", metaURL, nil)
+	metaReq.Header.Set("Authorization", "Bearer "+accessToken)
+	metaResp, mErr := client.Do(metaReq)
+	if mErr != nil {
+		return nil, spreadsheetURL, mErr
+	}
+	metaBytes, _ := io.ReadAll(io.LimitReader(metaResp.Body, 1<<19))
+	metaResp.Body.Close()
+	if metaResp.StatusCode >= 400 {
+		return nil, spreadsheetURL, fmt.Errorf("could not inspect Google Sheet (HTTP %d)", metaResp.StatusCode)
+	}
+	var meta struct {
+		SpreadsheetURL string `json:"spreadsheetUrl"`
+		Sheets         []struct {
+			Properties struct {
+				SheetID int    `json:"sheetId"`
+				Title   string `json:"title"`
+			} `json:"properties"`
+		} `json:"sheets"`
+	}
+	_ = json.Unmarshal(metaBytes, &meta)
+	if meta.SpreadsheetURL != "" {
+		spreadsheetURL = meta.SpreadsheetURL
+	}
+
+	existingTabs := map[string]int{}
+	for _, sh := range meta.Sheets {
+		existingTabs[strings.ToLower(strings.TrimSpace(sh.Properties.Title))] = sh.Properties.SheetID
+	}
+
+	// 3. Create any missing business-specific tabs
+	var addReqs []map[string]any
+	var toCreate []SheetModuleSpec
+	for _, mod := range cleaned {
+		if _, exists := existingTabs[strings.ToLower(mod.TabName)]; exists {
+			continue
+		}
+		toCreate = append(toCreate, mod)
+		addReqs = append(addReqs, map[string]any{
+			"addSheet": map[string]any{
+				"properties": map[string]any{
+					"title":    mod.TabName,
+					"tabColor": tabAccentRGB(mod.AccentColor),
+					"gridProperties": map[string]any{
+						"frozenRowCount": 1,
+					},
+				},
+			},
+		})
+	}
+
+	newTabIDs := map[string]int{}
+	if len(addReqs) > 0 {
+		ab, _ := json.Marshal(map[string]any{"requests": addReqs})
+		aReq, _ := http.NewRequest("POST", fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s:batchUpdate", url.PathEscape(spreadsheetID)), bytes.NewReader(ab))
+		aReq.Header.Set("Authorization", "Bearer "+accessToken)
+		aReq.Header.Set("Content-Type", "application/json")
+		aResp, aErr := client.Do(aReq)
+		if aErr != nil {
+			return nil, spreadsheetURL, aErr
+		}
+		aBytes, _ := io.ReadAll(io.LimitReader(aResp.Body, 1<<19))
+		aResp.Body.Close()
+		if aResp.StatusCode >= 400 {
+			return nil, spreadsheetURL, fmt.Errorf("failed creating custom tabs (HTTP %d)", aResp.StatusCode)
+		}
+		var addOut struct {
+			Replies []struct {
+				AddSheet *struct {
+					Properties struct {
+						SheetID int    `json:"sheetId"`
+						Title   string `json:"title"`
+					} `json:"properties"`
+				} `json:"addSheet"`
+			} `json:"replies"`
+		}
+		_ = json.Unmarshal(aBytes, &addOut)
+		for _, rep := range addOut.Replies {
+			if rep.AddSheet != nil {
+				newTabIDs[strings.ToLower(rep.AddSheet.Properties.Title)] = rep.AddSheet.Properties.SheetID
+			}
+		}
+	}
+
+	// 4. Write headers & style newly created tabs + append Summary COUNTA links
+	var valueData []map[string]any
+	var styleReqs []map[string]any
+	var summaryRows [][]any
+	headerBg := map[string]any{"red": 0.09, "green": 0.09, "blue": 0.08}
+	whiteText := map[string]any{"red": 1.0, "green": 1.0, "blue": 1.0}
+
+	applied := make([]string, 0, len(cleaned))
+	for _, mod := range cleaned {
+		applied = append(applied, mod.TabName)
+		sid, wasCreated := newTabIDs[strings.ToLower(mod.TabName)]
+		if !wasCreated {
+			continue
+		}
+		rowAny := make([]any, len(mod.Columns))
+		for i, c := range mod.Columns {
+			rowAny[i] = c
+		}
+		endCol := colIndexToLetter(len(mod.Columns))
+		valueData = append(valueData, map[string]any{
+			"range":  fmt.Sprintf("'%s'!A1:%s1", mod.TabName, endCol),
+			"values": [][]any{rowAny},
+		})
+		summaryRows = append(summaryRows, []any{
+			mod.TabName,
+			fmt.Sprintf("=COUNTA('%s'!A2:A)", mod.TabName),
+			mod.TabName,
+		})
+		styleReqs = append(styleReqs,
+			map[string]any{
+				"repeatCell": map[string]any{
+					"range": map[string]any{
+						"sheetId":          sid,
+						"startRowIndex":    0,
+						"endRowIndex":      1,
+						"startColumnIndex": 0,
+						"endColumnIndex":   len(mod.Columns),
+					},
+					"cell": map[string]any{
+						"userEnteredFormat": map[string]any{
+							"backgroundColor":   headerBg,
+							"verticalAlignment": "MIDDLE",
+							"textFormat": map[string]any{
+								"foregroundColor": whiteText,
+								"bold":            true,
+								"fontSize":        10,
+							},
+						},
+					},
+					"fields": "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
+				},
+			},
+			map[string]any{
+				"updateDimensionProperties": map[string]any{
+					"range": map[string]any{
+						"sheetId":    sid,
+						"dimension":  "ROWS",
+						"startIndex": 0,
+						"endIndex":   1,
+					},
+					"properties": map[string]any{"pixelSize": 34},
+					"fields":     "pixelSize",
+				},
+			},
+			map[string]any{
+				"updateDimensionProperties": map[string]any{
+					"range": map[string]any{
+						"sheetId":    sid,
+						"dimension":  "COLUMNS",
+						"startIndex": 0,
+						"endIndex":   len(mod.Columns),
+					},
+					"properties": map[string]any{"pixelSize": 175},
+					"fields":     "pixelSize",
+				},
+			},
+		)
+	}
+
+	if len(valueData) > 0 {
+		vb, _ := json.Marshal(map[string]any{
+			"valueInputOption": "USER_ENTERED",
+			"data":             valueData,
+		})
+		vReq, _ := http.NewRequest("POST", fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values:batchUpdate", url.PathEscape(spreadsheetID)), bytes.NewReader(vb))
+		vReq.Header.Set("Authorization", "Bearer "+accessToken)
+		vReq.Header.Set("Content-Type", "application/json")
+		if vResp, vErr := client.Do(vReq); vErr == nil {
+			vResp.Body.Close()
+		}
+	}
+
+	if len(styleReqs) > 0 {
+		sb, _ := json.Marshal(map[string]any{"requests": styleReqs})
+		sReq, _ := http.NewRequest("POST", fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s:batchUpdate", url.PathEscape(spreadsheetID)), bytes.NewReader(sb))
+		sReq.Header.Set("Authorization", "Bearer "+accessToken)
+		sReq.Header.Set("Content-Type", "application/json")
+		if sResp, sErr := client.Do(sReq); sErr == nil {
+			sResp.Body.Close()
+		}
+	}
+
+	if len(summaryRows) > 0 {
+		if _, hasSummary := existingTabs["summary"]; hasSummary {
+			sumBody, _ := json.Marshal(map[string]any{"values": summaryRows})
+			sumURL := fmt.Sprintf("https://sheets.googleapis.com/v4/spreadsheets/%s/values/%s:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+				url.PathEscape(spreadsheetID), url.PathEscape("Summary!A:C"))
+			sumReq, _ := http.NewRequest("POST", sumURL, bytes.NewReader(sumBody))
+			sumReq.Header.Set("Authorization", "Bearer "+accessToken)
+			sumReq.Header.Set("Content-Type", "application/json")
+			if sumResp, sumErr := client.Do(sumReq); sumErr == nil {
+				sumResp.Body.Close()
+			}
+		}
+	}
+
+	// 5. Mark modules as provisioned in connectors.json
+	l.Lock()
+	cur = readJSONFile(path, defaultConnectors())
+	for i := range cur.GoogleSheet.CustomModules {
+		if seenTab[strings.ToLower(cur.GoogleSheet.CustomModules[i].TabName)] {
+			cur.GoogleSheet.CustomModules[i].Provisioned = true
+		}
+	}
+	cur.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	_ = writeJSONAtomic(path, cur)
+	l.Unlock()
+
+	return applied, spreadsheetURL, nil
+}
+
+// BuildModuleAppsScript produces clean, inspectable Google Apps Script module code
+// for the AI-designed business schema (usable standalone or synced live by Whape).
+func BuildModuleAppsScript(businessName, domain string, modules []SheetModuleSpec, flows []string) string {
+	if strings.TrimSpace(businessName) == "" {
+		businessName = "Whape CRM"
+	}
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("// Whape Auto-Generated CRM Module — %s (%s)\n", businessName, domain))
+	sb.WriteString("// Auto-executed live when Google Sheets is connected, or run setupWhapeModules() in Apps Script.\n\n")
+	sb.WriteString("const WHAPE_MODULES = [\n")
+	for _, mod := range modules {
+		colJSON, _ := json.Marshal(mod.Columns)
+		sb.WriteString(fmt.Sprintf("  { tab: %q, columns: %s },\n", mod.TabName, string(colJSON)))
+	}
+	sb.WriteString("];\n\n")
+	if len(flows) > 0 {
+		flowJSON, _ := json.Marshal(flows)
+		sb.WriteString(fmt.Sprintf("const ACTIVE_FLOWS = %s;\n\n", string(flowJSON)))
+	}
+	sb.WriteString(`function setupWhapeModules() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  WHAPE_MODULES.forEach((mod) => {
+    let sh = ss.getSheetByName(mod.tab);
+    if (!sh) sh = ss.insertSheet(mod.tab);
+    sh.getRange(1, 1, 1, mod.columns.length)
+      .setValues([mod.columns])
+      .setBackground('#171614')
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.autoResizeColumns(1, mod.columns.length);
+  });
+}`)
+	return sb.String()
 }
 
 // ---------------- LIVE AUTO-ROUTED ROW SYNC ----------------
@@ -854,36 +1259,47 @@ func (m *Manager) appendViaGoogleAPI(rawUID, spreadsheetID string, row SheetRowP
 
 	var targetRange string
 	var values []any
-	rowType := strings.ToLower(strings.TrimSpace(row.Type))
-	if row.ImageURL != "" && (rowType == "" || rowType == "automation" || rowType == "media" || rowType == "image" || rowType == "order" || rowType == "ticket") {
-		rowType = "automation"
-	}
-	switch rowType {
-	case "question":
-		targetRange = "'Customer Answers'!A:G"
-		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
-	case "lead":
-		targetRange = "Leads!A:G"
-		tag := row.Field
-		if tag == "" {
-			tag = "Lead"
+	if tab := sanitizeSheetTabName(row.TargetTab); tab != "" {
+		if len(row.DynamicValues) > 0 {
+			endCol := colIndexToLetter(len(row.DynamicValues))
+			targetRange = fmt.Sprintf("'%s'!A:%s", tab, endCol)
+			values = row.DynamicValues
+		} else {
+			targetRange = fmt.Sprintf("'%s'!A:G", tab)
+			values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
 		}
-		src := row.Workflow
-		if src == "" {
-			src = "WhatsApp"
+	} else {
+		rowType := strings.ToLower(strings.TrimSpace(row.Type))
+		if row.ImageURL != "" && (rowType == "" || rowType == "automation" || rowType == "media" || rowType == "image" || rowType == "order" || rowType == "ticket") {
+			rowType = "automation"
 		}
-		values = []any{row.Timestamp, row.Customer, row.Phone, tag, row.Answer, src, row.Status}
-	case "automation", "order", "ticket", "media", "image":
-		targetRange = "'Automations & Media'!A:I"
-		imgFormula := ""
-		if u := strings.TrimSpace(row.ImageURL); strings.HasPrefix(strings.ToLower(u), "https://") || strings.HasPrefix(strings.ToLower(u), "http://") {
-			safeURL := strings.ReplaceAll(u, `"`, "")
-			imgFormula = fmt.Sprintf(`=IMAGE("%s")`, safeURL)
+		switch rowType {
+		case "question":
+			targetRange = "'Customer Answers'!A:G"
+			values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
+		case "lead":
+			targetRange = "Leads!A:G"
+			tag := row.Field
+			if tag == "" {
+				tag = "Lead"
+			}
+			src := row.Workflow
+			if src == "" {
+				src = "WhatsApp"
+			}
+			values = []any{row.Timestamp, row.Customer, row.Phone, tag, row.Answer, src, row.Status}
+		case "automation", "order", "ticket", "media", "image":
+			targetRange = "'Automations & Media'!A:I"
+			imgFormula := ""
+			if u := strings.TrimSpace(row.ImageURL); strings.HasPrefix(strings.ToLower(u), "https://") || strings.HasPrefix(strings.ToLower(u), "http://") {
+				safeURL := strings.ReplaceAll(u, `"`, "")
+				imgFormula = fmt.Sprintf(`=IMAGE("%s")`, safeURL)
+			}
+			values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.ImageURL, imgFormula, row.Status}
+		default: // "booking", "test"
+			targetRange = "Bookings!A:G"
+			values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
 		}
-		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.ImageURL, imgFormula, row.Status}
-	default: // "booking", "test"
-		targetRange = "Bookings!A:G"
-		values = []any{row.Timestamp, row.Customer, row.Phone, row.Workflow, row.Field, row.Answer, row.Status}
 	}
 
 	body, _ := json.Marshal(map[string]any{

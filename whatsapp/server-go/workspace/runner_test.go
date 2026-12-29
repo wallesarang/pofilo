@@ -79,3 +79,42 @@ func TestListMenu1234Branching(t *testing.T) {
 		t.Fatalf("expected Timings inline reply, got %+v", acts)
 	}
 }
+
+func TestRAGIndexAndDynamicModules(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "rag_user_1"
+
+	_, err := mgr.SaveProfile(uid, BusinessProfile{
+		BusinessName: "Spice Craft Catering",
+		BusinessType: "catering service",
+	})
+	if err != nil {
+		t.Fatalf("SaveProfile failed: %v", err)
+	}
+	mods := []SheetModuleSpec{
+		{
+			TabName:     "Event Bookings",
+			Description: "Tracks catering event dates, guest counts, menus, and advances",
+			Columns:     []string{"Timestamp", "Client Name", "Phone", "Event Date", "Guest Count", "Menu Type", "Venue", "Advance Paid", "Status"},
+			AccentColor: "green",
+		},
+	}
+	// Persist custom modules locally without live Google OAuth token
+	_, _, err = mgr.ProvisionCustomSheetModules(uid, mods, "", "")
+	if err != nil {
+		t.Fatalf("ProvisionCustomSheetModules failed: %v", err)
+	}
+
+	ret := mgr.RetrieveRAGContext(uid, "update my catering event guest count and menu columns", 5)
+	if ret.IndexedCount < 2 || ret.MatchedCount == 0 {
+		t.Fatalf("expected RAG hits, got %+v", ret)
+	}
+	if !strings.Contains(ret.PromptBlock, "Event Bookings") || !strings.Contains(ret.PromptBlock, "Guest Count") {
+		t.Fatalf("expected custom module columns in RAG prompt block, got:\n%s", ret.PromptBlock)
+	}
+
+	script := BuildModuleAppsScript("Spice Craft Catering", "catering_service", mods, []string{"Event Inquiry Flow"})
+	if !strings.Contains(script, "Event Bookings") || !strings.Contains(script, "setupWhapeModules") {
+		t.Fatalf("unexpected module Apps Script:\n%s", script)
+	}
+}
