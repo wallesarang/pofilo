@@ -418,7 +418,7 @@ export default function AiCopilotWidget({ onNavigate, onWorkspaceMutated, showTo
                           <button
                             type="button"
                             onClick={() => {
-                              onNavigate(item.tab);
+                              onNavigate(item.tab, item.itemId || '');
                               setOpen(false);
                             }}
                             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#F5F5F5] border border-[#CBEFD9] text-[11px] font-semibold text-[#128C4A] inline-flex items-center gap-0.5 shrink-0 cursor-pointer"

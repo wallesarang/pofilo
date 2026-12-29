@@ -688,9 +688,10 @@ export default function AiSettingsView({
               )}
             </div>
             <p className="text-[11.5px] text-[#7D7A72] truncate">
+              24/7 AI Chat Brain (separate from Visual Automations) ·{' '}
               {billingMode === 'managed'
-                ? `${activeModelObj.name} (${activeModelObj.rate}${activeModelObj.unit}) · ${usedToday}/${maxDailyReplies} replies today`
-                : `Own Key (${activeByokObj.label}) · ${usedToday}/${maxDailyReplies} replies today`}
+                ? `${activeModelObj.name} (${activeModelObj.rate}${activeModelObj.unit}) · ${usedToday}/${maxDailyReplies} today`
+                : `Own Key (${activeByokObj.label}) · ${usedToday}/${maxDailyReplies} today`}
             </p>
           </div>
         </div>

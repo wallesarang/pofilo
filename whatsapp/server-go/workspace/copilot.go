@@ -28,6 +28,7 @@ type CopilotAgentTrace struct {
 
 type CopilotCreatedItem struct {
 	Kind       string `json:"kind"` // "whatsapp" | "telegram" | "sheet" | "product" | "ai"
+	ItemID     string `json:"itemId,omitempty"`
 	Title      string `json:"title"`
 	Detail     string `json:"detail"`
 	Tab        string `json:"tab"`
@@ -88,6 +89,7 @@ type unifiedArchitectOutput struct {
 	Domain       string             `json:"domain"`
 	Platform     string             `json:"platform"`
 	SheetModules []SheetModuleSpec  `json:"sheetModules"`
+	Automations  []copilotRawAction `json:"automations,omitempty"`
 	Actions      []copilotRawAction `json:"actions"`
 }
 
@@ -332,7 +334,7 @@ func (m *Manager) RunAICopilot(
 		}
 	}
 
-	if !out.ShouldBuild && len(out.Actions) == 0 && len(out.SheetModules) == 0 {
+	if !out.ShouldBuild && len(out.Actions) == 0 && len(out.Automations) == 0 && len(out.SheetModules) == 0 {
 		reply := strings.TrimSpace(out.Reply)
 		if reply == "" {
 			reply = "Tell me your business type and what you want to automate or track — I will set up your custom Google Sheet tabs and WhatsApp flows right away."
@@ -349,15 +351,36 @@ func (m *Manager) RunAICopilot(
 	if out.Platform == "" {
 		out.Platform = "whatsapp"
 	}
+	// Merge any top-level "automations" array the LLM may have emitted alongside "actions"
+	for _, a := range out.Automations {
+		if a.Type == "" {
+			a.Type = "create_whatsapp_automation"
+		}
+		out.Actions = append([]copilotRawAction{a}, out.Actions...)
+	}
+
 	defaultTab := ""
 	if len(out.SheetModules) > 0 {
 		defaultTab = sanitizeSheetTabName(out.SheetModules[0].TabName)
 	}
 
-	// Ensure every save_sheet node points to a valid generated tab
+	// Keep AI Assistant cleanly separate from Visual Automations:
+	// only touch AI Assistant (ai.json) when user explicitly mentions AI assistant / persona / FAQ training.
+	lowerMsg := strings.ToLower(msg)
+	wantsAIAssistantUpdate := strings.Contains(lowerMsg, "ai assistant") ||
+		strings.Contains(lowerMsg, "ai persona") ||
+		strings.Contains(lowerMsg, "train ai") ||
+		strings.Contains(lowerMsg, "faq")
+
+	hasWhatsAppAuto := false
+	filteredActions := make([]copilotRawAction, 0, len(out.Actions)+1)
 	for i := range out.Actions {
-		a := &out.Actions[i]
-		if strings.EqualFold(a.Type, "create_whatsapp_automation") {
+		a := out.Actions[i]
+		normType := strings.ToLower(strings.TrimSpace(a.Type))
+		switch normType {
+		case "create_whatsapp_automation", "whatsapp_automation", "create_automation", "automation", "whatsapp_flow", "create_flow", "flow":
+			a.Type = "create_whatsapp_automation"
+			hasWhatsAppAuto = true
 			for si := range a.Steps {
 				st := &a.Steps[si]
 				st.Type = strings.ToLower(strings.TrimSpace(st.Type))
@@ -370,10 +393,119 @@ func (m *Manager) RunAICopilot(
 					}
 				}
 			}
+			filteredActions = append(filteredActions, a)
+		case "update_ai_assistant":
+			if wantsAIAssistantUpdate {
+				filteredActions = append(filteredActions, a)
+			}
+		default:
+			filteredActions = append(filteredActions, a)
 		}
 	}
 
-	created := m.executeCopilotActions(rawUID, out.Actions, serverKeys)
+	// Guarantee at least ONE complete, wired n8n WhatsApp Automation whenever user asked to build
+	if !hasWhatsAppAuto && out.Platform != "telegram" {
+		biz := strings.TrimSpace(out.BusinessName)
+		if biz == "" {
+			biz = "My Business"
+		}
+		domainLabel := strings.TrimSpace(strings.ReplaceAll(out.Domain, "_", " "))
+		if domainLabel == "" {
+			domainLabel = "Customer"
+		}
+		primaryTab := defaultTab
+		if primaryTab == "" {
+			primaryTab = "Leads"
+		}
+		menuItems := []any{
+			map[string]any{"id": "o1", "label": "Pricing & Packages", "keywords": "1, price, rate"},
+			map[string]any{"id": "o2", "label": "Book / Place Request", "keywords": "2, book, order"},
+			map[string]any{"id": "o3", "label": "Talk to Team", "keywords": "3, team, agent"},
+		}
+		if len(out.SheetModules) >= 2 {
+			menuItems = []any{}
+			for mi, sm := range out.SheetModules {
+				if mi >= 3 {
+					break
+				}
+				menuItems = append(menuItems, map[string]any{
+					"id":       fmt.Sprintf("o%d", mi+1),
+					"label":    sm.TabName,
+					"keywords": fmt.Sprintf("%d, %s", mi+1, strings.ToLower(sm.TabName)),
+				})
+			}
+			menuItems = append(menuItems, map[string]any{"id": "o4", "label": "Talk to Team", "keywords": "4, human, support"})
+		}
+		capturePrompt := fmt.Sprintf("Please share your name, required date/quantity, and details for %s:", biz)
+		if len(out.SheetModules) > 0 && len(out.SheetModules[0].Columns) > 3 {
+			var askCols []string
+			for _, col := range out.SheetModules[0].Columns {
+				lc := strings.ToLower(col)
+				if lc == "timestamp" || lc == "phone" || lc == "status" {
+					continue
+				}
+				askCols = append(askCols, col)
+				if len(askCols) >= 4 {
+					break
+				}
+			}
+			if len(askCols) > 0 {
+				capturePrompt = fmt.Sprintf("Great! Please reply with your %s so we can save your request:", strings.Join(askCols, ", "))
+			}
+		}
+		kw := []string{"hi", "hello", "menu", "price", "book"}
+		if firstWord := strings.Fields(strings.ToLower(domainLabel)); len(firstWord) > 0 && len(firstWord[0]) >= 3 {
+			kw = append(kw, firstWord[0])
+		}
+		synth := copilotRawAction{
+			Type:        "create_whatsapp_automation",
+			Name:        clipText(biz+" — Main Automation", 80),
+			Description: fmt.Sprintf("Auto-built %s intake & menu flow synced to %s", domainLabel, primaryTab),
+			TriggerType: "keyword",
+			Keywords:    kw,
+			MatchMode:   "contains",
+			ReplyText:   fmt.Sprintf("Welcome to %s!", biz),
+			Steps: []FlowStep{
+				{
+					Type:  "list_menu",
+					Title: "Main 1-2-3-4 Menu",
+					Config: map[string]any{
+						"header": fmt.Sprintf("Welcome to *%s*! Reply with a number:", biz),
+						"footer": "Reply 1, 2, 3 or 4",
+						"items":  menuItems,
+					},
+				},
+				{
+					Type:  "question",
+					Title: "Collect Client Details",
+					Config: map[string]any{
+						"question":   capturePrompt,
+						"saveAs":     primaryTab,
+						"afterReply": "Got it! Saving your details now...",
+					},
+				},
+				{
+					Type:  "save_sheet",
+					Title: "Save to " + primaryTab,
+					Config: map[string]any{
+						"sheetTab": primaryTab,
+						"field":    primaryTab,
+						"status":   "New Lead",
+					},
+				},
+				{
+					Type:  "reply",
+					Title: "Confirmation Reply",
+					Config: map[string]any{
+						"text": fmt.Sprintf("Thank you {name}! Your %s request has been saved. Our team will follow up shortly.", domainLabel),
+					},
+				},
+			},
+		}
+		filteredActions = append([]copilotRawAction{synth}, filteredActions...)
+	}
+
+	created := m.executeCopilotActions(rawUID, filteredActions, serverKeys)
 
 	var spreadsheetURL string
 	var appliedTabs []string
@@ -535,6 +667,7 @@ func (m *Manager) executeCopilotActions(rawUID string, actions []copilotRawActio
 				}
 				created = append(created, CopilotCreatedItem{
 					Kind:       "whatsapp",
+					ItemID:     saved.ID,
 					Title:      saved.Name,
 					Detail:     detail,
 					Tab:        "automations",

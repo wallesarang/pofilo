@@ -31,6 +31,7 @@ import N8nCanvas from './N8nCanvas';
 import N8nNodePickerModal from './N8nNodePickerModal';
 import TemplatesGalleryModal from './TemplatesGalleryModal';
 import RazorpayNodeInspector from './RazorpayNodeInspector';
+import ImageUploaderField from './ImageUploaderField';
 import { ALL_TEMPLATES, buildTemplateDraft } from './n8nTemplates';
 import {
   BLOCK_LIBRARY,
@@ -1720,21 +1721,37 @@ export default function AutomationsView({
                             onChange={(e) => updateStepConfig(selectedStep.id, { mediaType: e.target.value })}
                             className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs outline-none"
                           >
-                            <option value="image">Image (JPG / PNG)</option>
-                            <option value="pdf">Document / PDF / Brochure</option>
-                            <option value="video">Video</option>
+                            <option value="image">Image (PNG / JPG / WEBP / HEIC → JPEG)</option>
+                            <option value="pdf">Document / PDF Link</option>
+                            <option value="video">Video Link (URL only)</option>
                           </select>
                         </div>
-                        <div>
-                          <label className="block text-[11.5px] font-medium text-[#55524B] mb-1">Public file URL</label>
-                          <input
-                            type="url"
+                        {(selectedStep.config.mediaType || 'image') === 'image' ? (
+                          <ImageUploaderField
+                            label="Image URL or Upload"
                             value={selectedStep.config.mediaUrl || ''}
-                            onChange={(e) => updateStepConfig(selectedStep.id, { mediaUrl: e.target.value })}
-                            placeholder="https://example.com/brochure.pdf"
-                            className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs font-mono outline-none"
+                            onChange={(val) => updateStepConfig(selectedStep.id, { mediaUrl: val })}
+                            isPro={isPro}
+                            onOpenUpgrade={onOpenUpgrade}
+                            placeholder="https://example.com/photo.jpg"
+                            syncToSheet={true}
+                            sheetContext={activeDraft?.name || 'Automation Media'}
+                            showToast={showToast}
                           />
-                        </div>
+                        ) : (
+                          <div>
+                            <label className="block text-[11.5px] font-medium text-[#55524B] mb-1">
+                              {selectedStep.config.mediaType === 'video' ? 'Public Video URL (no video upload)' : 'Public Document / PDF URL'}
+                            </label>
+                            <input
+                              type="url"
+                              value={selectedStep.config.mediaUrl || ''}
+                              onChange={(e) => updateStepConfig(selectedStep.id, { mediaUrl: e.target.value })}
+                              placeholder={selectedStep.config.mediaType === 'video' ? 'https://example.com/video.mp4' : 'https://example.com/brochure.pdf'}
+                              className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] text-xs font-mono outline-none"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11.5px] font-medium text-[#55524B] mb-1">Caption</label>
                           <textarea
@@ -2561,13 +2578,18 @@ export default function AutomationsView({
                           </div>
                         );
                       }
+                      const urlLabel = def?.group === 'payments'
+                        ? 'Payment Checkout Link URL'
+                        : def?.group === 'integrations'
+                          ? 'Webhook / Endpoint URL'
+                          : 'Destination Link URL';
                       const labelMap = {
                         text: 'Message text',
                         prompt: 'AI instructions',
                         question: 'Question to ask',
                         saveAs: 'Save answer as',
                         afterReply: 'Reply after answer',
-                        url: 'URL / Webhook endpoint',
+                        url: urlLabel,
                         tag: 'CRM Tag',
                         amount: 'Amount / Value',
                         upiId: 'UPI ID / Payment Link',

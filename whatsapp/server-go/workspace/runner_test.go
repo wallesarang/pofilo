@@ -1,6 +1,10 @@
 package workspace
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -173,5 +177,45 @@ func TestRazorpayPaymentNodeAndIdempotentCapture(t *testing.T) {
 	})
 	if formatted != "Confirmed WHP-123456 for ₹500 (pay_ABC123)" {
 		t.Fatalf("unexpected confirm message: %s", formatted)
+	}
+}
+
+func TestProMediaJPEGCompressionAndVideoReject(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "pro_user_1"
+
+	// 1. Videos must be rejected strictly
+	if _, err := mgr.SaveClientImageJPEG(uid, []byte("fake mp4 bytes"), "clip.mp4", "video/mp4", "https://wapi.5araang.in"); err == nil {
+		t.Fatal("expected video upload to be rejected")
+	}
+
+	// 2. Valid PNG must convert cleanly into a compressed JPEG <= 1 MB inside user's folder
+	img := image.NewRGBA(image.Rect(0, 0, 120, 80))
+	for y := 0; y < 80; y++ {
+		for x := 0; x < 120; x++ {
+			img.Set(x, y, color.RGBA{R: 18, G: 140, B: 74, A: 255})
+		}
+	}
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("png encode failed: %v", err)
+	}
+
+	res, err := mgr.SaveClientImageJPEG(uid, pngBuf.Bytes(), "logo.png", "image/png", "https://wapi.5araang.in")
+	if err != nil {
+		t.Fatalf("SaveClientImageJPEG failed: %v", err)
+	}
+	if res.Format != "jpeg" || !strings.HasSuffix(res.FileName, ".jpg") || res.SizeBytes <= 0 || res.SizeBytes > MaxMediaStoredBytes {
+		t.Fatalf("unexpected media result: %+v", res)
+	}
+	if !strings.HasPrefix(res.URL, "https://wapi.5araang.in/api/media/"+uid+"/img_") {
+		t.Fatalf("unexpected public URL: %s", res.URL)
+	}
+	// 3. Safe resolver finds stored file and blocks traversal
+	if _, err := mgr.ResolveClientMediaPath(uid, res.FileName); err != nil {
+		t.Fatalf("ResolveClientMediaPath failed: %v", err)
+	}
+	if _, err := mgr.ResolveClientMediaPath(uid, "../ai.json"); err == nil {
+		t.Fatal("expected path traversal to be blocked")
 	}
 }

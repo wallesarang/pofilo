@@ -26,6 +26,7 @@ import {
   saveWorkspaceProfile,
   safeHttpUrl
 } from '../../lib/workspaceApi';
+import ImageUploaderField from './ImageUploaderField';
 
 const BUSINESS_TYPES = [
   'Retail & D2C',
@@ -44,6 +45,8 @@ export default function CrmChatsView({
   workspace,
   setWorkspace,
   activeApiKey,
+  isPro = false,
+  onOpenUpgrade,
   showToast
 }) {
   const userId = user?.id || user?.email;
@@ -625,16 +628,17 @@ export default function CrmChatsView({
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">Photo URL (optional)</label>
-              <input
-                type="url"
-                value={prodForm.imageUrl}
-                onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
-                placeholder="https://..."
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] text-xs outline-none focus:border-[#171614] focus:bg-white"
-              />
-            </div>
+            <ImageUploaderField
+              label="Product Photo (URL or Upload)"
+              value={prodForm.imageUrl}
+              onChange={(val) => setProdForm({ ...prodForm, imageUrl: val })}
+              isPro={isPro}
+              onOpenUpgrade={onOpenUpgrade}
+              placeholder="https://example.com/product.jpg"
+              syncToSheet={true}
+              sheetContext={prodForm.name || 'Catalog Product'}
+              showToast={showToast}
+            />
 
             <div>
               <label className="block text-[11.5px] font-medium text-[#66635B] mb-1">Short description</label>

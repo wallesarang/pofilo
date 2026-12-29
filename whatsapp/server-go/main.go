@@ -1858,6 +1858,115 @@ func main() {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 
+	// ---------------- PRO-ONLY CLIENT MEDIA UPLOAD (COMPRESSED JPEG <= 1 MB IN CLIENT FOLDER) ----------------
+	mux.HandleFunc("POST /api/workspace/media/upload", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		stats, statsErr := database.GetUserStats(uid, hasAnyWhatsApp(uid))
+		if statsErr != nil || !strings.EqualFold(stats.Profile.Plan, "pro") {
+			writeJSON(w, 403, map[string]any{
+				"success": false,
+				"code":    "PRO_REQUIRED",
+				"error":   "Direct image upload is available on the Pro plan (₹299/mo). Free and ₹99 plans can paste an image URL.",
+			})
+			return
+		}
+		if !allowRate("media_upload:"+uid, 30, 10*time.Minute) {
+			writeJSON(w, 429, map[string]any{"success": false, "error": "Upload rate limit reached. Please wait a minute."})
+			return
+		}
+
+		var rawBytes []byte
+		var fileName, contentType, sheetContext string
+		var syncToSheet bool
+
+		ct := strings.ToLower(r.Header.Get("Content-Type"))
+		if strings.HasPrefix(ct, "multipart/form-data") {
+			if err := r.ParseMultipartForm(workspace.MaxMediaUploadRawBytes); err != nil {
+				writeJSON(w, 400, map[string]any{"success": false, "error": "Image payload too large or invalid form."})
+				return
+			}
+			f, fh, err := r.FormFile("file")
+			if err != nil {
+				writeJSON(w, 400, map[string]any{"success": false, "error": "Image file is required."})
+				return
+			}
+			defer f.Close()
+			rawBytes, _ = io.ReadAll(io.LimitReader(f, workspace.MaxMediaUploadRawBytes+1))
+			fileName = fh.Filename
+			contentType = fh.Header.Get("Content-Type")
+			syncToSheet = r.FormValue("syncToSheet") != "false"
+			sheetContext = r.FormValue("context")
+		} else {
+			var body struct {
+				DataURL     string `json:"dataUrl"`
+				FileName    string `json:"fileName"`
+				SyncToSheet *bool  `json:"syncToSheet"`
+				Context     string `json:"context"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid upload payload."})
+				return
+			}
+			decoded, mime, err := workspace.DecodeBase64ImagePayload(body.DataURL)
+			if err != nil {
+				writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+				return
+			}
+			rawBytes = decoded
+			fileName = body.FileName
+			contentType = mime
+			syncToSheet = body.SyncToSheet == nil || *body.SyncToSheet
+			sheetContext = body.Context
+		}
+
+		saved, err := wsMgr.SaveClientImageJPEG(uid, rawBytes, fileName, contentType, publicAPIBase)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+
+		// Optionally store the public JPEG URL in the client's connected Google Sheet (Automations & Media tab)
+		if syncToSheet {
+			go func(u, ctxLabel, imgURL string, sz int) {
+				if connCfg, cErr := wsMgr.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected {
+					label := strings.TrimSpace(ctxLabel)
+					if label == "" {
+						label = "Client Media Upload"
+					}
+					_ = wsMgr.PushRowToGoogleSheet(u, workspace.SheetRowPayload{
+						Type:     "media",
+						Workflow: "Media Library",
+						Customer: label,
+						Phone:    "-",
+						Field:    "Compressed JPEG",
+						Answer:   fmt.Sprintf("%d KB", (sz+512)/1024),
+						ImageURL: imgURL,
+						Status:   "Stored",
+					}, cfg.GoogleClientID, cfg.GoogleClientSecret)
+				}
+			}(uid, sheetContext, saved.URL, saved.SizeBytes)
+		}
+
+		writeJSON(w, 200, map[string]any{
+			"success": true,
+			"media":   saved,
+			"url":     saved.URL,
+		})
+	}))
+
+	// Public Read-Only Client Media Endpoint (JPEG only, strict filename regex, immutable cache)
+	mux.HandleFunc("GET /api/media/{uid}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		p, err := wsMgr.ResolveClientMediaPath(r.PathValue("uid"), r.PathValue("file"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeFile(w, r, p)
+	})
+
 	// ---------------- META VERIFIED WHATSAPP CLOUD API ----------------
 	metaWebhookURL := "https://wapi.5araang.in/api/webhooks/whatsapp-cloud"
 
@@ -3655,8 +3764,12 @@ code{background:#F5F4EF;padding:2px 6px;border-radius:6px;font-size:12px;}</styl
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		// Cap incoming request bodies at 1 MB to protect against OOM DoS
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		// Cap incoming request bodies (4 MB for Pro compressed media upload endpoint, 1 MB everywhere else)
+		maxBody := int64(1 << 20)
+		if r.URL.Path == "/api/workspace/media/upload" {
+			maxBody = 4 << 20
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		mux.ServeHTTP(w, r)
 	})
 

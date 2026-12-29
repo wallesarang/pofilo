@@ -1473,6 +1473,11 @@ export default function App() {
                         workspace={workspaceData}
                         setWorkspace={setWorkspaceData}
                         activeApiKey={activeTestKey}
+                        isPro={isPro}
+                        onOpenUpgrade={(plan = 'pro') => {
+                          setSelectedUpgradePlan(plan);
+                          setIsUpgradeModalOpen(true);
+                        }}
                         showToast={showToast}
                       />
                     ) : (
@@ -1588,7 +1593,7 @@ export default function App() {
 
               {/* Floating Circle AI Automation Builder Chatbot */}
               <AiCopilotWidget
-                onNavigate={(tab) => setWsSubTab(tab)}
+                onNavigate={(tab, subId = '') => setWsSubTab(tab, subId)}
                 onWorkspaceMutated={() => {
                   setCopilotTick((t) => t + 1);
                   if (user?.id || user?.email) {

@@ -990,3 +990,26 @@ export async function disconnectMerchantRazorpay() {
   }
   return { success: false, error: res.data?.error || 'Could not disconnect Razorpay.' };
 }
+
+// ---------------- PRO-ONLY CLIENT MEDIA UPLOAD (JPEG <= 1 MB ON VPS) ----------------
+
+export async function uploadWorkspaceImage({ dataUrl, fileName = 'image.jpg', syncToSheet = true, context = '' }) {
+  const res = await tryApiJson('/api/workspace/media/upload', {
+    method: 'POST',
+    body: JSON.stringify({ dataUrl, fileName, syncToSheet, context })
+  });
+  if (res.ok && res.data?.success && res.data?.url) {
+    return {
+      success: true,
+      url: res.data.url,
+      sizeBytes: res.data.media?.sizeBytes || 0,
+      width: res.data.media?.width || 0,
+      height: res.data.media?.height || 0
+    };
+  }
+  return {
+    success: false,
+    code: res.data?.code || '',
+    error: res.data?.error || 'Could not upload image.'
+  };
+}
