@@ -10,13 +10,18 @@ import {
   Bot,
   Sparkles,
   PauseCircle,
-  PlayCircle
+  PlayCircle,
+  Zap,
+  Ghost,
+  Bookmark,
+  Undo2
 } from 'lucide-react';
 import {
   upsertWorkspaceContact,
   deleteWorkspaceContact,
   sendCrmReply,
-  requestCrmAiReply
+  requestCrmAiReply,
+  saveCrmItem
 } from '../../lib/workspaceApi';
 
 const CONTACT_TAGS = ['Lead', 'VIP', 'Order', 'Support'];
@@ -74,6 +79,10 @@ export default function CrmChatsView({
   const [aiBusy, setAiBusy] = useState(false);
   const [aiSending, setAiSending] = useState(false);
 
+  // Right-click Context Menu (Ghost Mode, Delete, Undo, Save)
+  const [ctxMenu, setCtxMenu] = useState(null); // { x, y, kind: 'contact' | 'message', contact, message? }
+  const [undoStack, setUndoStack] = useState([]); // [{ kind: 'contact' | 'message', contact, prevMessages? }]
+
   const msgEndRef = useRef(null);
 
   const filteredContacts = contacts.filter((c) => {
@@ -96,6 +105,27 @@ export default function CrmChatsView({
     msgEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeContact?.id, activeMessages.length]);
 
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [ctxMenu]);
+
+  const openContextMenu = (e, payload) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuW = 200;
+    const menuH = 190;
+    const x = Math.min(e.clientX, window.innerWidth - menuW - 12);
+    const y = Math.min(e.clientY, window.innerHeight - menuH - 12);
+    setCtxMenu({ x: Math.max(8, x), y: Math.max(8, y), ...payload });
+  };
+
   const handleAddContact = async (e) => {
     e.preventDefault();
     if (!newContact.phone.trim()) return;
@@ -110,22 +140,96 @@ export default function CrmChatsView({
     if (showToast) showToast('Contact added');
   };
 
-  const handleUpdateContactField = async (patch) => {
-    if (!activeContact) return;
+  const handleUpdateContact = async (targetContact, patch, toastMsg) => {
+    if (!targetContact) return;
     const { workspace: nextWs } = await upsertWorkspaceContact(userId, workspace, {
-      ...activeContact,
+      ...targetContact,
       ...patch
     });
     setWorkspace(nextWs);
-    if (showToast) showToast('Contact updated');
+    if (toastMsg && showToast) showToast(toastMsg);
   };
 
-  const handleDeleteContact = async (id) => {
-    if (!confirm('Remove this chat from CRM?')) return;
-    const nextWs = await deleteWorkspaceContact(userId, workspace, id);
+  const handleToggleGhostMode = async (targetContact) => {
+    if (!targetContact) return;
+    const nextVal = !targetContact.ghostMode;
+    await handleUpdateContact(
+      targetContact,
+      { ghostMode: nextVal },
+      nextVal
+        ? `Ghost Mode ON for ${safeContactDisplayName(targetContact)} — read & reply silently`
+        : `Ghost Mode OFF for ${safeContactDisplayName(targetContact)}`
+    );
+  };
+
+  const handleDeleteContact = async (targetContact) => {
+    if (!targetContact) return;
+    setUndoStack((prev) => [{ kind: 'contact', contact: targetContact }, ...prev.slice(0, 9)]);
+    const nextWs = await deleteWorkspaceContact(userId, workspace, targetContact.id);
     setWorkspace(nextWs);
-    if (selectedContactId === id) setSelectedContactId(null);
-    if (showToast) showToast('Chat deleted');
+    if (selectedContactId === targetContact.id) setSelectedContactId(null);
+    if (showToast) showToast('Chat deleted — right-click → Undo to restore');
+  };
+
+  const handleDeleteMessage = async (targetContact, msg) => {
+    if (!targetContact || !msg) return;
+    const prevMsgs = targetContact.messages || [];
+    setUndoStack((prev) => [
+      { kind: 'message', contact: targetContact, prevMessages: prevMsgs },
+      ...prev.slice(0, 9)
+    ]);
+    const nextMsgs = prevMsgs.filter((m) => m.id !== msg.id);
+    await handleUpdateContact(
+      targetContact,
+      {
+        messages: nextMsgs,
+        lastMessage: nextMsgs.length > 0 ? nextMsgs[nextMsgs.length - 1].text : ''
+      },
+      'Message deleted — right-click → Undo to restore'
+    );
+  };
+
+  const handleUndo = async () => {
+    if (undoStack.length === 0) {
+      if (showToast) showToast('Nothing to undo');
+      return;
+    }
+    const [last, ...rest] = undoStack;
+    setUndoStack(rest);
+    if (last.kind === 'contact' && last.contact) {
+      const { workspace: nextWs, contact } = await upsertWorkspaceContact(userId, workspace, last.contact);
+      setWorkspace(nextWs);
+      if (contact?.id) setSelectedContactId(contact.id);
+      if (showToast) showToast(`Restored chat with ${safeContactDisplayName(last.contact)}`);
+    } else if (last.kind === 'message' && last.contact && Array.isArray(last.prevMessages)) {
+      await handleUpdateContact(
+        last.contact,
+        {
+          messages: last.prevMessages,
+          lastMessage: last.prevMessages.length > 0 ? last.prevMessages[last.prevMessages.length - 1].text : ''
+        },
+        'Message restored'
+      );
+    }
+  };
+
+  const handleSaveWork = async (targetContact, msg = null) => {
+    if (!targetContact) return;
+    const dName = safeContactDisplayName(targetContact);
+    const savedText = msg ? msg.text : targetContact.lastMessage || `Saved chat with ${dName}`;
+    const noteLine = `[Saved] ${savedText}`;
+    const nextNotes = targetContact.notes ? `${targetContact.notes}\n${noteLine}` : noteLine;
+    const nextMessages = msg
+      ? (targetContact.messages || []).map((m) => (m.id === msg.id ? { ...m, saved: true } : m))
+      : targetContact.messages;
+
+    await handleUpdateContact(
+      targetContact,
+      { saved: true, notes: nextNotes.slice(-800), ...(msg ? { messages: nextMessages } : {}) },
+      null
+    );
+    await saveCrmItem({ contactName: dName, phone: targetContact.phone || '', text: savedText });
+    if (showToast) showToast('Saved to bookmarks & Google Sheet');
   };
 
   const handleSendReply = async (e) => {
@@ -142,7 +246,6 @@ export default function CrmChatsView({
     }
   };
 
-  // Wapp AI reads full chat context and either drafts or auto-sends reply directly
   const handleAiReply = async (autoSend = false) => {
     if (!activeContact || aiBusy || aiSending) return;
     if (autoSend) setAiSending(true);
@@ -170,7 +273,7 @@ export default function CrmChatsView({
   };
 
   return (
-    <div className="rounded-2xl bg-white border border-[#EAE8E1] overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-2rem)] min-h-[580px]">
+    <div className="relative rounded-2xl bg-white border border-[#EAE8E1] overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-2rem)] min-h-[580px]">
       {/* LEFT SIDEBAR: CONTACTS & CONVERSATIONS */}
       <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE8E1] flex flex-col min-h-0">
         <div className="p-3 border-b border-[#F0EFEA] space-y-2.5 shrink-0">
@@ -185,6 +288,16 @@ export default function CrmChatsView({
                 className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] text-xs outline-none focus:border-[#171614] focus:bg-white"
               />
             </div>
+            {undoStack.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="p-2 rounded-xl bg-[#FAF9F6] hover:bg-[#EDF9F2] border border-[#EAE8E1] text-[#171614] cursor-pointer shrink-0"
+                title="Undo last delete"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowAddContact((v) => !v)}
@@ -248,7 +361,7 @@ export default function CrmChatsView({
           </form>
         )}
 
-        {/* Contacts List */}
+        {/* Contacts List (Right-click any chat for Ghost Mode / Save / Delete / Undo) */}
         <div className="flex-1 overflow-y-auto divide-y divide-[#F3F2EE]">
           {filteredContacts.map((c) => {
             const isSel = activeContact?.id === c.id;
@@ -264,14 +377,23 @@ export default function CrmChatsView({
               <div
                 key={c.id}
                 onClick={() => setSelectedContactId(c.id)}
+                onContextMenu={(e) => openContextMenu(e, { kind: 'contact', contact: c })}
                 className={`px-3.5 py-3 cursor-pointer transition-colors ${
                   isSel ? 'bg-[#EDF9F2]/70' : 'hover:bg-[#FAF9F6]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-[#171614] text-white text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                    <div className="w-9 h-9 rounded-full bg-[#171614] text-white text-xs font-bold flex items-center justify-center shrink-0 uppercase relative">
                       {dName[0] || 'C'}
+                      {c.ghostMode && (
+                        <span
+                          className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#171614] border border-white flex items-center justify-center"
+                          title="Ghost Mode active"
+                        >
+                          <Ghost className="w-2.5 h-2.5 text-[#25D366]" />
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -285,6 +407,7 @@ export default function CrmChatsView({
                         >
                           {isTg ? 'TG' : 'WA'}
                         </span>
+                        {c.saved && <Bookmark className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
                       </div>
                       <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-[#8E8B82] truncate">
                         <span>{uidBadge}</span>
@@ -313,7 +436,7 @@ export default function CrmChatsView({
 
           {filteredContacts.length === 0 && (
             <div className="p-8 text-center text-xs text-[#8E8B82]">
-              No chats yet. Incoming WhatsApp &amp; Telegram conversations appear here live.
+              No chats yet. Right-click any chat or message for Ghost Mode, Save, Delete &amp; Undo.
             </div>
           )}
         </div>
@@ -337,6 +460,11 @@ export default function CrmChatsView({
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E1] text-[#66635B]">
                       {shortUniqueId(activeContact)}
                     </span>
+                    {activeContact.ghostMode && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#171614] text-[#25D366]">
+                        <Ghost className="w-3 h-3" /> Ghost
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] font-mono text-[#7D7A72] truncate">
                     {cleanPhoneSubtitle(activeContact)}
@@ -345,22 +473,36 @@ export default function CrmChatsView({
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
+                {/* Ghost Mode Quick Toggle */}
+                <button
+                  type="button"
+                  onClick={() => handleToggleGhostMode(activeContact)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    activeContact.ghostMode
+                      ? 'bg-[#171614] border-[#171614] text-[#25D366]'
+                      : 'bg-[#FAF9F6] border-[#EAE8E1] text-[#66635B] hover:text-[#171614]'
+                  }`}
+                  title="Ghost Mode: read & send silently without seen ticks or typing indicator"
+                >
+                  <Ghost className="w-3.5 h-3.5" />
+                  <span>{activeContact.ghostMode ? 'Ghost On' : 'Ghost'}</span>
+                </button>
+
                 {/* Human Takeover / Bot Auto-Reply Toggle */}
                 <button
                   type="button"
                   onClick={() =>
-                    handleUpdateContactField({ handoverActive: !activeContact.handoverActive })
+                    handleUpdateContact(
+                      activeContact,
+                      { handoverActive: !activeContact.handoverActive },
+                      activeContact.handoverActive ? 'Auto-reply resumed' : 'Human control enabled'
+                    )
                   }
                   className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                     activeContact.handoverActive
                       ? 'bg-amber-50 border-amber-200 text-amber-800'
                       : 'bg-[#EDF9F2] border-[#CBEFD9] text-[#128C4A]'
                   }`}
-                  title={
-                    activeContact.handoverActive
-                      ? 'Human Takeover active — click to resume Bot & Wapp AI'
-                      : 'Bot & Wapp AI Auto-Reply ON — click to pause for human takeover'
-                  }
                 >
                   {activeContact.handoverActive ? (
                     <>
@@ -377,7 +519,7 @@ export default function CrmChatsView({
 
                 <select
                   value={activeContact.tag || 'Lead'}
-                  onChange={(e) => handleUpdateContactField({ tag: e.target.value })}
+                  onChange={(e) => handleUpdateContact(activeContact, { tag: e.target.value }, 'Tag updated')}
                   className="px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] text-[11px] font-medium text-[#171614] outline-none cursor-pointer"
                 >
                   {CONTACT_TAGS.map((t) => (
@@ -387,7 +529,7 @@ export default function CrmChatsView({
 
                 <button
                   type="button"
-                  onClick={() => handleDeleteContact(activeContact.id)}
+                  onClick={() => handleDeleteContact(activeContact)}
                   className="p-1.5 rounded-lg text-[#9A968C] hover:text-red-600 hover:bg-red-50 cursor-pointer"
                   title="Delete chat"
                 >
@@ -396,29 +538,58 @@ export default function CrmChatsView({
               </div>
             </div>
 
-            {/* Messages Thread */}
+            {/* Messages Thread (Shows Customer, Manual, Visual Automation & Wapp AI messages!) */}
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
               {activeMessages.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-[#8E8B82]">
-                  No messages yet. Start the conversation below.
+                  No messages yet. Right-click any message for Ghost Mode, Save, Delete &amp; Undo.
                 </div>
               ) : (
                 activeMessages.map((m) => {
-                  const isOut = m.direction === 'out' || m.direction === 'auto';
+                  const isOut =
+                    m.direction === 'out' ||
+                    m.direction === 'auto' ||
+                    m.direction === 'ai' ||
+                    m.direction === 'automation';
+                  const isAutomation = m.direction === 'automation';
+                  const isAi = m.direction === 'ai' || m.direction === 'auto';
+
                   return (
-                    <div key={m.id} className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}>
+                    <div
+                      key={m.id}
+                      onContextMenu={(e) =>
+                        openContextMenu(e, { kind: 'message', contact: activeContact, message: m })
+                      }
+                      className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}
+                    >
                       <div
-                        className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap shadow-2xs ${
+                        className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap shadow-2xs cursor-context-menu ${
                           isOut
-                            ? 'bg-[#171614] text-white rounded-br-sm'
+                            ? isAutomation
+                              ? 'bg-[#0F5132] text-white rounded-br-sm'
+                              : 'bg-[#171614] text-white rounded-br-sm'
                             : 'bg-white border border-[#EAE8E1] text-[#171614] rounded-bl-sm'
                         }`}
                       >
-                        {m.direction === 'auto' && (
-                          <div className="text-[9.5px] font-mono uppercase text-[#25D366] mb-1 inline-flex items-center gap-1">
-                            <Bot className="w-3 h-3" /> Wapp AI
-                          </div>
-                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          {isAutomation && (
+                            <div className="text-[9.5px] font-mono uppercase text-[#86EFAC] mb-1 inline-flex items-center gap-1">
+                              <Zap className="w-3 h-3" />
+                              <span>Automation{m.source ? ` · ${m.source}` : ''}</span>
+                            </div>
+                          )}
+                          {isAi && (
+                            <div className="text-[9.5px] font-mono uppercase text-[#25D366] mb-1 inline-flex items-center gap-1">
+                              <Bot className="w-3 h-3" />
+                              <span>Wapp AI</span>
+                            </div>
+                          )}
+                          {m.saved && (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-mono text-amber-400 mb-1">
+                              <Bookmark className="w-2.5 h-2.5 fill-amber-400" /> Saved
+                            </span>
+                          )}
+                        </div>
                         <div>{m.text}</div>
                       </div>
                     </div>
@@ -436,7 +607,6 @@ export default function CrmChatsView({
                   disabled={aiBusy || aiSending}
                   onClick={() => handleAiReply(true)}
                   className="px-3 py-1.5 rounded-xl bg-[#128C4A] hover:bg-[#0F763E] disabled:opacity-50 text-white text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  title="Wapp AI reads chat context & immediately replies to pending message (or sends polite closing)"
                 >
                   {aiSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>{aiSending ? 'Wapp AI Replying...' : hasPendingCustomerMsg ? 'AI Auto-Reply Pending' : 'Wapp AI Reply'}</span>
@@ -447,7 +617,6 @@ export default function CrmChatsView({
                   disabled={aiBusy || aiSending}
                   onClick={() => handleAiReply(false)}
                   className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#EDF9F2] border border-[#DEDCD4] hover:border-[#CBEFD9] text-[11.5px] font-medium text-[#171614] inline-flex items-center gap-1.5 cursor-pointer"
-                  title="Generate draft reply in composer to edit before sending"
                 >
                   {aiBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#128C4A]" /> : <Bot className="w-3.5 h-3.5 text-[#128C4A]" />}
                   <span>{aiBusy ? 'Reading chat...' : 'Draft with AI'}</span>
@@ -470,19 +639,23 @@ export default function CrmChatsView({
               )}
             </div>
 
-            {/* Reply Composer */}
+            {/* Reply Composer (100% unobstructed Send button) */}
             <form onSubmit={handleSendReply} className="p-3 bg-white border-t border-[#EAE8E1] flex items-center gap-2 shrink-0">
               <input
                 type="text"
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder={`Reply to ${safeContactDisplayName(activeContact)}...`}
+                placeholder={
+                  activeContact.ghostMode
+                    ? `Silent Ghost reply to ${safeContactDisplayName(activeContact)}...`
+                    : `Reply to ${safeContactDisplayName(activeContact)}...`
+                }
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] focus:border-[#171614] focus:bg-white text-[13px] outline-none"
               />
               <button
                 type="submit"
                 disabled={sendingReply || !replyText.trim()}
-                className="px-4 py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 {sendingReply ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 <span>Send</span>
@@ -493,10 +666,84 @@ export default function CrmChatsView({
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-[#7D7A72] gap-2">
             <MessageSquare className="w-8 h-8 text-[#CFCBC0]" />
             <p className="text-xs font-medium text-[#171614]">Select a conversation</p>
-            <p className="text-[11.5px]">All WhatsApp &amp; Telegram chats appear here in real time.</p>
+            <p className="text-[11.5px]">Right-click any chat or message for Ghost Mode, Save, Delete &amp; Undo.</p>
           </div>
         )}
       </div>
+
+      {/* CUSTOM RIGHT-CLICK CONTEXT MENU: GHOST MODE · SAVE · DELETE · UNDO */}
+      {ctxMenu && (
+        <div
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 w-48 rounded-xl bg-white border border-[#DEDCD4] shadow-xl py-1.5 text-xs text-[#171614]"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              handleToggleGhostMode(ctxMenu.contact);
+              setCtxMenu(null);
+            }}
+            className="w-full px-3.5 py-2 hover:bg-[#FAF9F6] flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Ghost className="w-3.5 h-3.5 text-[#128C4A]" />
+              <span>Ghost Mode</span>
+            </span>
+            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${ctxMenu.contact?.ghostMode ? 'bg-[#171614] text-[#25D366]' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
+              {ctxMenu.contact?.ghostMode ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              handleSaveWork(ctxMenu.contact, ctxMenu.message || null);
+              setCtxMenu(null);
+            }}
+            className="w-full px-3.5 py-2 hover:bg-[#FAF9F6] flex items-center gap-2 font-medium cursor-pointer"
+          >
+            <Bookmark className="w-3.5 h-3.5 text-amber-600" />
+            <span>Save {ctxMenu.kind === 'message' ? 'Message' : 'Chat'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={undoStack.length === 0}
+            onClick={() => {
+              handleUndo();
+              setCtxMenu(null);
+            }}
+            className="w-full px-3.5 py-2 hover:bg-[#FAF9F6] disabled:opacity-40 flex items-center justify-between gap-2 font-medium cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Undo2 className="w-3.5 h-3.5 text-[#55524B]" />
+              <span>Undo</span>
+            </span>
+            {undoStack.length > 0 && (
+              <span className="text-[10px] font-mono text-[#7D7A72]">{undoStack.length}</span>
+            )}
+          </button>
+
+          <div className="my-1 border-t border-[#F0EFEA]" />
+
+          <button
+            type="button"
+            onClick={() => {
+              if (ctxMenu.kind === 'message' && ctxMenu.message) {
+                handleDeleteMessage(ctxMenu.contact, ctxMenu.message);
+              } else {
+                handleDeleteContact(ctxMenu.contact);
+              }
+              setCtxMenu(null);
+            }}
+            className="w-full px-3.5 py-2 hover:bg-red-50 text-red-600 flex items-center gap-2 font-medium cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete {ctxMenu.kind === 'message' ? 'Message' : 'Chat'}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

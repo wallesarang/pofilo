@@ -722,7 +722,11 @@ func main() {
 			}
 			sentAny = true
 			if isCustomerReply {
-				_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "auto", outText)
+				msgDir := "automation"
+				if act.Type == "ai_reply" {
+					msgDir = "ai"
+				}
+				_, _, _ = wsMgr.AppendChatMessageWithSource(userID, chatJID, phone, pushName, msgDir, matchedName, outText)
 			}
 			database.LogMessage(userID, disp, "[Auto: "+matchedName+"] "+outText, "delivered", msgID, "")
 			eventBroker.Publish(userID, "incoming_message", map[string]any{
@@ -2508,7 +2512,15 @@ func main() {
 		if replyTarget == "" {
 			replyTarget = wsMgr.ResolveReplyTarget(uid, body.Phone)
 		}
-		msgID, disp, _, sendErr := sendReserved(uid, replyTarget, msg, false, nil)
+		isGhost := wsMgr.IsContactGhostMode(uid, replyTarget, body.Phone)
+		var msgID, disp string
+		var sendErr error
+		if isGhost {
+			// Ghost Mode: skip typing presence & read receipts completely
+			msgID, disp, _, sendErr = waMgr.SendMessageSilent(uid, replyTarget, msg, false, true, true)
+		} else {
+			msgID, disp, _, sendErr = sendReserved(uid, replyTarget, msg, false, nil)
+		}
 		if sendErr != nil {
 			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
 			return
@@ -2520,7 +2532,35 @@ func main() {
 		database.LogMessage(uid, logPhone, msg, "delivered", msgID, "")
 		// Always append using original chatJID + body.Phone so @lid never creates a duplicate phantom contact!
 		contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, replyTarget, body.Phone, body.Name, "out", msg)
-		writeJSON(w, 200, map[string]any{"success": true, "contact": contact, "messageId": msgID})
+		writeJSON(w, 200, map[string]any{"success": true, "contact": contact, "messageId": msgID, "ghostMode": isGhost})
+	}))
+
+	// Save / Bookmark a chat or message (persists on contact + logs to Google Sheet if connected)
+	mux.HandleFunc("POST /api/workspace/crm/save-item", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			ContactName string `json:"contactName"`
+			Phone       string `json:"phone"`
+			Text        string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		go func(u, cname, ph, txt string) {
+			if connCfg, cErr := wsMgr.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected {
+				_ = wsMgr.PushRowToGoogleSheet(u, workspace.SheetRowPayload{
+					Type:     "automation",
+					Workflow: "Saved Chat",
+					Customer: cname,
+					Phone:    ph,
+					Field:    "Saved Note",
+					Answer:   txt,
+					Status:   "Saved",
+				}, cfg.GoogleClientID, cfg.GoogleClientSecret)
+			}
+		}(uid, strings.TrimSpace(body.ContactName), strings.TrimSpace(body.Phone), strings.TrimSpace(body.Text))
+		writeJSON(w, 200, map[string]any{"success": true})
 	}))
 
 	// Wapp AI Smart Context Reply directly inside CRM Chat (reads full conversation + replies or drafts)
@@ -2567,7 +2607,7 @@ func main() {
 				writeJSON(w, 503, map[string]any{"success": false, "error": err.Error()})
 				return
 			}
-			contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, chatJID, body.Phone, body.Name, "auto", replyText)
+			contact, _, _ := wsMgr.AppendChatMessageWithSource(uid, chatJID, body.Phone, body.Name, "ai", "Wapp AI", replyText)
 			writeJSON(w, 200, map[string]any{"success": true, "reply": replyText, "model": aiRes.Model, "sent": true, "contact": contact})
 			return
 		}
@@ -2589,7 +2629,7 @@ func main() {
 			logPhone = disp
 		}
 		database.LogMessage(uid, logPhone, replyText, "delivered", msgID, "")
-		contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, replyTarget, body.Phone, body.Name, "auto", replyText)
+		contact, _, _ := wsMgr.AppendChatMessageWithSource(uid, replyTarget, body.Phone, body.Name, "ai", "Wapp AI", replyText)
 		writeJSON(w, 200, map[string]any{"success": true, "reply": replyText, "model": aiRes.Model, "sent": true, "contact": contact, "messageId": msgID})
 	}))
 

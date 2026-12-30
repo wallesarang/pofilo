@@ -1147,110 +1147,132 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Workspace Navigation */}
+                  {/* Clean Organized Workspace Navigation */}
                   <div className="p-2.5 space-y-1">
-                    {!sidebarCollapsed && (
-                      <div className="px-2.5 pt-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
-                        Workspace
-                      </div>
-                    )}
+                    {(() => {
+                      const navGroups = META_APP_REVIEW_MODE
+                        ? [
+                            {
+                              label: 'Apps',
+                              items: [{ id: 'telegram', label: 'Telegram', icon: Send, badge: 'Soon', badgeGreen: false }]
+                            }
+                          ]
+                        : [
+                            {
+                              label: null,
+                              items: [{ id: 'home', label: 'Home', icon: Home, badge: null }]
+                            },
+                            {
+                              label: 'Automation',
+                              items: [
+                                {
+                                  id: 'automations',
+                                  label: 'Automations',
+                                  icon: Zap,
+                                  badge: `${(workspaceData?.automations || []).filter((a) => a.enabled).length}`,
+                                  badgeGreen: true
+                                },
+                                {
+                                  id: 'ai',
+                                  label: 'Wapp AI',
+                                  icon: Bot,
+                                  badge: isPro ? 'Pro' : 'PRO',
+                                  badgeGreen: isPro
+                                },
+                                { id: 'connectors', label: 'Connectors', icon: Plug, badge: null }
+                              ]
+                            },
+                            {
+                              label: 'Messages',
+                              items: [
+                                {
+                                  id: 'crm',
+                                  label: 'Chats',
+                                  icon: MessageSquare,
+                                  badge: `${(workspaceData?.crm?.contacts || []).length}`
+                                },
+                                { id: 'broadcast', label: 'Broadcast', icon: Radio, badge: null },
+                                { id: 'community', label: 'Community', icon: Globe, badge: `${(workspaceData?.communities || []).length}` },
+                                { id: 'team', label: 'Team', icon: Users, badge: `${(workspaceData?.team || []).length}` }
+                              ]
+                            },
+                            {
+                              label: 'Apps',
+                              items: [
+                                {
+                                  id: 'device',
+                                  label: 'WhatsApp',
+                                  icon: Smartphone,
+                                  badge: hasOwnDevice ? 'Live' : 'Link',
+                                  badgeGreen: hasOwnDevice
+                                },
+                                { id: 'telegram', label: 'Telegram', icon: Send, badge: 'Bot', badgeGreen: true }
+                              ]
+                            },
+                            {
+                              label: 'Store & Info',
+                              items: [
+                                {
+                                  id: 'store',
+                                  label: 'Business Store',
+                                  icon: Package,
+                                  badge: `${(workspaceData?.crm?.products || []).length}`
+                                },
+                                { id: 'setup', label: 'Business Setup', icon: Store, badge: null }
+                              ]
+                            }
+                          ];
 
-                    {(META_APP_REVIEW_MODE
-                      ? [
-                        {
-                          id: 'telegram',
-                          label: 'Telegram',
-                          icon: Send,
-                          badge: 'Soon',
-                          badgeGreen: false
-                        }
-                      ]
-                      : [
-                        { id: 'home', label: 'Home', icon: Home, badge: null },
-                        {
-                          id: 'automations',
-                          label: 'Automations',
-                          icon: Zap,
-                          badge: `${(workspaceData?.automations || []).filter((a) => a.enabled).length}`,
-                          badgeGreen: true
-                        },
-                        {
-                          id: 'ai',
-                          label: 'Wapp AI',
-                          icon: Bot,
-                          badge: isPro ? 'Pro' : 'PRO',
-                          badgeGreen: isPro
-                        },
-                        {
-                          id: 'store',
-                          label: 'Store & Setup',
-                          icon: Store,
-                          badge: `${(workspaceData?.crm?.products || []).length}`
-                        },
-                        {
-                          id: 'connectors',
-                          label: 'Connectors',
-                          icon: Plug,
-                          badge: null
-                        },
-                        {
-                          id: 'crm',
-                          label: 'CRM Chats',
-                          icon: MessageSquare,
-                          badge: `${(workspaceData?.crm?.contacts || []).length}`
-                        },
-                        { id: 'broadcast', label: 'Broadcast', icon: Radio, badge: null },
-                        { id: 'team', label: 'Team', icon: Users, badge: `${(workspaceData?.team || []).length}` },
-                        { id: 'community', label: 'Community', icon: Globe, badge: `${(workspaceData?.communities || []).length}` },
-                        {
-                          id: 'device',
-                          label: 'WhatsApp',
-                          icon: Smartphone,
-                          badge: hasOwnDevice ? 'Live' : 'Link',
-                          badgeGreen: hasOwnDevice
-                        },
-                        {
-                          id: 'telegram',
-                          label: 'Telegram',
-                          icon: Send,
-                          badge: 'Bot',
-                          badgeGreen: true
-                        }
-                      ]
-                    ).map((item) => {
-                      const Icon = item.icon;
-                      const active = wsSubTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          title={item.label}
-                          onClick={() => { setWsSubTab(item.id); setMobileSidebarOpen(false); }}
-                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${active
-                            ? 'bg-[#171614] text-white font-semibold'
-                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
-                          </div>
-                          {item.badge && (
-                            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${active
-                              ? 'bg-white/15 text-white'
-                              : item.badgeGreen
-                                ? 'bg-[#EDF9F2] text-[#128C4A]'
-                                : 'bg-[#F3F2EE] text-[#7D7A72]'
-                              }`}>
-                              {item.badge}
-                            </span>
+                      return navGroups.map((grp, gIdx) => (
+                        <div key={grp.label || `grp_${gIdx}`} className={gIdx > 0 ? 'pt-2.5' : ''}>
+                          {grp.label && (
+                            <div className={sidebarCollapsed ? 'lg:border-t lg:border-[#F0EFEA] lg:my-1.5 px-2.5 pb-1' : 'px-2.5 pb-1 border-t border-[#F2F0EA] pt-2.5'}>
+                              {!sidebarCollapsed && (
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
+                                  {grp.label}
+                                </span>
+                              )}
+                            </div>
                           )}
-                        </button>
-                      );
-                    })}
+                          <div className="space-y-0.5">
+                            {grp.items.map((item) => {
+                              const Icon = item.icon;
+                              const active = wsSubTab === item.id;
+                              return (
+                                <button
+                                  key={item.id}
+                                  title={item.label}
+                                  onClick={() => { setWsSubTab(item.id); setMobileSidebarOpen(false); }}
+                                  className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${active
+                                    ? 'bg-[#171614] text-white font-semibold'
+                                    : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                                    }`}
+                                >
+                                  <div className="flex items-center gap-2.5">
+                                    <Icon className="w-4 h-4 shrink-0" />
+                                    <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
+                                  </div>
+                                  {item.badge && (
+                                    <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${active
+                                      ? 'bg-white/15 text-white'
+                                      : item.badgeGreen
+                                        ? 'bg-[#EDF9F2] text-[#128C4A]'
+                                        : 'bg-[#F3F2EE] text-[#7D7A72]'
+                                      }`}>
+                                      {item.badge}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ));
+                    })()}
 
                     {!META_APP_REVIEW_MODE && (
-                      <>
-                        <div className={`pt-3 ${sidebarCollapsed ? 'lg:border-t lg:border-[#F0EFEA] lg:mt-2' : 'px-2.5 pb-1'}`}>
+                      <div className="pt-2.5">
+                        <div className={sidebarCollapsed ? 'lg:border-t lg:border-[#F0EFEA] lg:my-1.5 px-2.5 pb-1' : 'px-2.5 pb-1 border-t border-[#F2F0EA] pt-2.5'}>
                           {!sidebarCollapsed && (
                             <span className="text-[10px] font-mono uppercase tracking-wider text-[#A8A59C]">
                               API &amp; Account
@@ -1258,57 +1280,59 @@ export default function App() {
                           )}
                         </div>
 
-                        <button
-                          title="API Key"
-                          onClick={() => { setWsSubTab('api'); setMobileSidebarOpen(false); }}
-                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'api'
-                            ? 'bg-[#171614] text-white font-semibold'
-                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Key className="w-4 h-4 shrink-0" />
-                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>API Key</span>
-                          </div>
-                          <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'api' ? 'bg-white/15 text-white' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
-                            {keys.length}
-                          </span>
-                        </button>
+                        <div className="space-y-0.5">
+                          <button
+                            title="API Key"
+                            onClick={() => { setWsSubTab('api'); setMobileSidebarOpen(false); }}
+                            className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'api'
+                              ? 'bg-[#171614] text-white font-semibold'
+                              : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                              }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Key className="w-4 h-4 shrink-0" />
+                              <span className={sidebarCollapsed ? 'lg:hidden' : ''}>API Key</span>
+                            </div>
+                            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'api' ? 'bg-white/15 text-white' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
+                              {keys.length}
+                            </span>
+                          </button>
 
-                        <button
-                          title="Account & Billing"
-                          onClick={() => { setWsSubTab('account'); setMobileSidebarOpen(false); }}
-                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'account'
-                            ? 'bg-[#171614] text-white font-semibold'
-                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <UserCircle className="w-4 h-4 shrink-0" />
-                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Account</span>
-                          </div>
-                          <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'account' ? 'bg-white/15 text-white' : isPro ? 'bg-[#EDF9F2] text-[#128C4A]' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
-                            {isPro ? 'Pro' : isStarter ? 'Basic' : 'Free'}
-                          </span>
-                        </button>
+                          <button
+                            title="Account & Billing"
+                            onClick={() => { setWsSubTab('account'); setMobileSidebarOpen(false); }}
+                            className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'account'
+                              ? 'bg-[#171614] text-white font-semibold'
+                              : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                              }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <UserCircle className="w-4 h-4 shrink-0" />
+                              <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Account</span>
+                            </div>
+                            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'account' ? 'bg-white/15 text-white' : isPro ? 'bg-[#EDF9F2] text-[#128C4A]' : 'bg-[#F3F2EE] text-[#7D7A72]'}`}>
+                              {isPro ? 'Pro' : isStarter ? 'Basic' : 'Free'}
+                            </span>
+                          </button>
 
-                        <button
-                          title="Upcoming Features"
-                          onClick={() => { setWsSubTab('upcoming'); setMobileSidebarOpen(false); }}
-                          className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'upcoming'
-                            ? 'bg-[#171614] text-white font-semibold'
-                            : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Sparkles className="w-4 h-4 shrink-0" />
-                            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Upcoming</span>
-                          </div>
-                          <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'upcoming' ? 'bg-white/15 text-white' : 'bg-[#EDF9F2] text-[#128C4A]'}`}>
-                            12
-                          </span>
-                        </button>
-                      </>
+                          <button
+                            title="Upcoming Features"
+                            onClick={() => { setWsSubTab('upcoming'); setMobileSidebarOpen(false); }}
+                            className={`w-full flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3 justify-between' : 'justify-between px-3'} py-2 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${wsSubTab === 'upcoming'
+                              ? 'bg-[#171614] text-white font-semibold'
+                              : 'text-[#66635B] hover:text-[#171614] hover:bg-[#FAF9F6]'
+                              }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Sparkles className="w-4 h-4 shrink-0" />
+                              <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Upcoming</span>
+                            </div>
+                            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} text-[10px] font-mono px-1.5 py-0.5 rounded-md ${wsSubTab === 'upcoming' ? 'bg-white/15 text-white' : 'bg-[#EDF9F2] text-[#128C4A]'}`}>
+                              12
+                            </span>
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1466,11 +1490,12 @@ export default function App() {
                     )
                   )}
 
-                  {wsSubTab === 'store' && (
+                  {(wsSubTab === 'store' || wsSubTab === 'setup') && (
                     <StoreSetupView
                       user={user}
                       workspace={workspaceData}
                       setWorkspace={setWorkspaceData}
+                      initialTab={wsSubTab === 'setup' ? 'business' : 'catalog'}
                       isPro={isPro}
                       onOpenUpgrade={(plan = 'pro') => {
                         setSelectedUpgradePlan(plan);
@@ -1621,19 +1646,21 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Floating Circle AI Automation Builder Chatbot */}
-              <AiCopilotWidget
-                onNavigate={(tab, subId = '') => setWsSubTab(tab, subId)}
-                onWorkspaceMutated={() => {
-                  setCopilotTick((t) => t + 1);
-                  if (user?.id || user?.email) {
-                    fetchWorkspaceOverview(user.id || user.email).then((ov) => {
-                      if (ov) setWorkspaceData(ov);
-                    });
-                  }
-                }}
-                showToast={showToast}
-              />
+              {/* Floating Circle AI Automation Builder Chatbot (hidden on Chats so Send button is never covered!) */}
+              {wsSubTab !== 'crm' && (
+                <AiCopilotWidget
+                  onNavigate={(tab, subId = '') => setWsSubTab(tab, subId)}
+                  onWorkspaceMutated={() => {
+                    setCopilotTick((t) => t + 1);
+                    if (user?.id || user?.email) {
+                      fetchWorkspaceOverview(user.id || user.email).then((ov) => {
+                        if (ov) setWorkspaceData(ov);
+                      });
+                    }
+                  }}
+                  showToast={showToast}
+                />
+              )}
             </div>
           )
         )}

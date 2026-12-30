@@ -300,13 +300,17 @@ func (s *Session) Status() map[string]any {
 }
 
 func (s *Session) Send(target, text string, isChannel bool, minDelay, maxDelay time.Duration) (string, string, error) {
+	return s.SendWithOptions(target, text, isChannel, true, minDelay, maxDelay)
+}
+
+func (s *Session) SendWithOptions(target, text string, isChannel, simulateTyping bool, minDelay, maxDelay time.Duration) (string, string, error) {
 	jid, display := parseTargetJID(target, isChannel)
 	ch := make(chan sendResp, 1)
 	s.queue <- sendJob{
 		jid:            jid,
 		text:           text,
 		isChannel:      isChannel,
-		simulateTyping: true,
+		simulateTyping: simulateTyping,
 		minDelay:       minDelay,
 		maxDelay:       maxDelay,
 		respCh:         ch,
@@ -561,8 +565,13 @@ func (m *Manager) GetOrCreateAdminSlot(slotID string) *Session {
 }
 
 func (m *Manager) SendMessage(userID, target, text string, isChannel, forceOwn bool) (string, string, string, error) {
+	return m.SendMessageSilent(userID, target, text, isChannel, forceOwn, false)
+}
+
+func (m *Manager) SendMessageSilent(userID, target, text string, isChannel, forceOwn, ghostMode bool) (string, string, string, error) {
 	safe := SanitizeID(userID)
 	hasOwn := safe != "" && m.HasUserSession(safe)
+	typing := !ghostMode
 	if forceOwn || hasOwn {
 		var s *Session
 		if hasOwn {
@@ -580,7 +589,7 @@ func (m *Manager) SendMessage(userID, target, text string, isChannel, forceOwn b
 				ContactURL: "https://whape.5araang.in/workspace",
 			}
 		}
-		msgID, disp, err := s.Send(target, text, isChannel, 2000*time.Millisecond, 2500*time.Millisecond)
+		msgID, disp, err := s.SendWithOptions(target, text, isChannel, typing, 1200*time.Millisecond, 1800*time.Millisecond)
 		return msgID, disp, "own_device", err
 	}
 
@@ -593,7 +602,7 @@ func (m *Manager) SendMessage(userID, target, text string, isChannel, forceOwn b
 			ContactURL: "https://whape.5araang.in/workspace",
 		}
 	}
-	msgID, disp, err := adminNode.Send(target, text, isChannel, 4000*time.Millisecond, 5000*time.Millisecond)
+	msgID, disp, err := adminNode.SendWithOptions(target, text, isChannel, typing, 3000*time.Millisecond, 4000*time.Millisecond)
 	return msgID, disp, "shared_admin_gateway", err
 }
 

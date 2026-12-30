@@ -160,7 +160,9 @@ type Product struct {
 
 type ChatMessage struct {
 	ID        string `json:"id"`
-	Direction string `json:"direction"` // "in" | "out" | "auto"
+	Direction string `json:"direction"` // "in" | "out" | "auto" | "ai" | "automation"
+	Source    string `json:"source,omitempty"`
+	Saved     bool   `json:"saved,omitempty"`
 	Text      string `json:"text"`
 	Timestamp string `json:"timestamp"`
 }
@@ -175,6 +177,8 @@ type CRMContact struct {
 	OptedIn        bool          `json:"optedIn"`
 	Unsubscribed   bool          `json:"unsubscribed"`
 	HandoverActive bool          `json:"handoverActive,omitempty"`
+	GhostMode      bool          `json:"ghostMode,omitempty"`
+	Saved          bool          `json:"saved,omitempty"`
 	AssignedTo     string        `json:"assignedTo,omitempty"`
 	LastMessage    string        `json:"lastMessage"`
 	LastAt         string        `json:"lastAt"`
@@ -653,29 +657,48 @@ func (m *Manager) UpsertContact(rawUID string, c CRMContact) (CRMContact, error)
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	c.Phone = NormalizePhone(c.Phone)
-	if c.Phone == "" {
+	if !strings.HasPrefix(c.ChatJID, "tg:") {
+		if norm := NormalizePhone(c.Phone); norm != "" {
+			c.Phone = norm
+		}
+	}
+	if strings.TrimSpace(c.Phone) == "" && strings.TrimSpace(c.ChatJID) == "" {
 		return c, fmt.Errorf("valid phone required")
 	}
 	if c.Tag == "" {
 		c.Tag = "Lead"
 	}
-	if c.Name == "" {
-		c.Name = c.Phone
+	if strings.Trim(c.Name, ".-_~•· ") == "" {
+		c.Name = cleanDisplayName(c.Name, c.Phone, c.ChatJID)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	for i := range crm.Contacts {
-		if (c.ID != "" && crm.Contacts[i].ID == c.ID) || crm.Contacts[i].Phone == c.Phone {
+		if (c.ID != "" && crm.Contacts[i].ID == c.ID) || (c.ChatJID != "" && crm.Contacts[i].ChatJID == c.ChatJID) || (c.Phone != "" && crm.Contacts[i].Phone == c.Phone) {
 			existing := crm.Contacts[i]
 			existing.Name = c.Name
-			existing.Phone = c.Phone
+			if c.Phone != "" {
+				existing.Phone = c.Phone
+			}
+			if c.ChatJID != "" {
+				existing.ChatJID = c.ChatJID
+			}
 			existing.Tag = c.Tag
 			existing.Notes = c.Notes
 			existing.OptedIn = c.OptedIn
 			existing.Unsubscribed = c.Unsubscribed
 			existing.HandoverActive = c.HandoverActive
+			existing.GhostMode = c.GhostMode
+			existing.Saved = c.Saved
 			existing.AssignedTo = c.AssignedTo
+			if c.Messages != nil {
+				existing.Messages = c.Messages
+				if len(existing.Messages) > 0 {
+					existing.LastMessage = existing.Messages[len(existing.Messages)-1].Text
+				} else {
+					existing.LastMessage = ""
+				}
+			}
 			if existing.LastAt == "" {
 				existing.LastAt = now
 			}
@@ -742,6 +765,50 @@ func (m *Manager) ResolveReplyTarget(rawUID, phoneOrJID string) string {
 		}
 	}
 	return t
+}
+
+func (m *Manager) IsContactGhostMode(rawUID, chatJID, phone string) bool {
+	uid, dir, err := m.userDir(rawUID)
+	if err != nil {
+		return false
+	}
+	norm := NormalizePhone(phone)
+	l := m.userLock(uid)
+	l.RLock()
+	crm := readJSONFile(filepath.Join(dir, "crm.json"), CRMData{})
+	l.RUnlock()
+	for _, ct := range crm.Contacts {
+		if (chatJID != "" && ct.ChatJID == chatJID) || (norm != "" && (ct.Phone == norm || NormalizePhone(ct.Phone) == norm)) {
+			return ct.GhostMode
+		}
+	}
+	return false
+}
+
+func (m *Manager) AppendChatMessageWithSource(rawUID, chatJID, phone, name, direction, source, text string) (CRMContact, bool, error) {
+	ct, isNew, err := m.AppendChatMessageWithJID(rawUID, chatJID, phone, name, direction, text)
+	if err != nil || strings.TrimSpace(source) == "" {
+		return ct, isNew, err
+	}
+	uid, dir, uErr := m.userDir(rawUID)
+	if uErr != nil {
+		return ct, isNew, nil
+	}
+	l := m.userLock(uid)
+	l.Lock()
+	defer l.Unlock()
+	path := filepath.Join(dir, "crm.json")
+	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
+	for i := range crm.Contacts {
+		if crm.Contacts[i].ID == ct.ID && len(crm.Contacts[i].Messages) > 0 {
+			lastIdx := len(crm.Contacts[i].Messages) - 1
+			crm.Contacts[i].Messages[lastIdx].Source = clipText(strings.TrimSpace(source), 80)
+			ct = crm.Contacts[i]
+			_ = writeJSONAtomic(path, crm)
+			break
+		}
+	}
+	return ct, isNew, nil
 }
 
 func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string) (CRMContact, bool, error) {

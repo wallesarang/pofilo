@@ -6,6 +6,7 @@ export const ALLOWED_WS_TABS = [
   'automations',
   'ai',
   'store',
+  'setup',
   'connectors',
   'crm',
   'broadcast',

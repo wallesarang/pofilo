@@ -971,7 +971,11 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 					}
 				}
 				if sErr := sendTelegramText(tok, chatID, outText, tgBtns, businessConnID); sErr == nil {
-					_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "auto", outText)
+					dirKind := "automation"
+					if act.Type == "ai_reply" {
+						dirKind = "ai"
+					}
+					_, _, _ = m.AppendChatMessageWithSource(uid, tgChatKey, tgHandle, tgDisplayName, dirKind, matchedFlow, outText)
 					m.incrementTelegramStats(uid, "")
 					log.Printf("[TG %s] Executed unified '%s' (%s) -> %s", uid, matchedFlow, act.Type, chatID)
 				}
@@ -1028,7 +1032,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 		if aiCfg, aiErr := m.GetAIConfig(uid); aiErr == nil && aiCfg.Enabled {
 			if aiRes, gErr := m.GenerateAIReply(uid, incomingText, history, "", serverKeys, true); gErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
 				if sErr := sendTelegramText(tok, chatID, aiRes.Reply, nil, businessConnID); sErr == nil {
-					_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "auto", aiRes.Reply)
+					_, _, _ = m.AppendChatMessageWithSource(uid, tgChatKey, tgHandle, tgDisplayName, "ai", "Wapp AI", aiRes.Reply)
 					m.incrementTelegramStats(uid, "")
 					log.Printf("[TG %s] Wapp AI replied (%s) -> %s", uid, aiRes.Model, chatID)
 					return

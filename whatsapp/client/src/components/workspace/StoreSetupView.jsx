@@ -26,13 +26,18 @@ export default function StoreSetupView({
   user,
   workspace,
   setWorkspace,
+  initialTab = 'catalog',
   isPro = false,
   onOpenUpgrade,
   showToast
 }) {
   const userId = user?.id || user?.email;
   const products = workspace?.crm?.products || [];
-  const [tab, setTab] = useState('business'); // 'business' | 'catalog'
+  const [tab, setTab] = useState(initialTab === 'business' ? 'business' : 'catalog'); // 'catalog' | 'business'
+
+  useEffect(() => {
+    setTab(initialTab === 'business' ? 'business' : 'catalog');
+  }, [initialTab]);
 
   // Business Setup + Platform Links
   const [bizForm, setBizForm] = useState(() => ({

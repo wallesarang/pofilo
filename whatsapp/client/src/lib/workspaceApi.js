@@ -1146,3 +1146,11 @@ export async function postWhatsAppChannel({ channelJid, message }) {
   }
   return { success: false, error: res.data?.error || 'Could not post to channel.' };
 }
+
+export async function saveCrmItem({ contactName = '', phone = '', text = '' }) {
+  const res = await tryApiJson('/api/workspace/crm/save-item', {
+    method: 'POST',
+    body: JSON.stringify({ contactName, phone, text })
+  });
+  return { success: Boolean(res.ok && res.data?.success) };
+}
