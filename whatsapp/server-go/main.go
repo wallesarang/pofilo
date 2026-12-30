@@ -2488,7 +2488,7 @@ func main() {
 		}
 		// Route Telegram CRM contacts cleanly via Telegram Bot
 		if strings.HasPrefix(chatJID, "tg:") {
-			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, msg); err != nil {
+			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, msg, cfg.JwtSecret); err != nil {
 				writeJSON(w, 503, map[string]any{"success": false, "error": err.Error()})
 				return
 			}
@@ -2563,7 +2563,7 @@ func main() {
 			return
 		}
 		if strings.HasPrefix(chatJID, "tg:") {
-			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, replyText); err != nil {
+			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, replyText, cfg.JwtSecret); err != nil {
 				writeJSON(w, 503, map[string]any{"success": false, "error": err.Error()})
 				return
 			}
@@ -2765,7 +2765,7 @@ func main() {
 				sent, failed := 0, 0
 				for _, ct := range targets {
 					if strings.HasPrefix(ct.ChatJID, "tg:") {
-						if tErr := wsMgr.SendTelegramDirectReply(uid, ct.ChatJID, bc.Message); tErr != nil {
+						if tErr := wsMgr.SendTelegramDirectReply(uid, ct.ChatJID, bc.Message, cfg.JwtSecret); tErr != nil {
 							failed++
 						} else {
 							sent++

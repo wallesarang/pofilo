@@ -945,7 +945,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 						promptLine = fmt.Sprintf("Complete your payment securely for *%s*:", orderRec.Description)
 					}
 					outText = fmt.Sprintf("%s\n\n*Order ID:* %s\n*Amount:* ₹%s\n*Item:* %s\n*Pay Now:* %s",
-						promptLine, orderRec.ID, amtStr, orderRec.Description, orderRec.PaymentURL)
+						promptLine, orderRec.OrderID, amtStr, orderRec.Description, orderRec.ShortURL)
 				}
 			} else if act.Type == "ai_reply" {
 				if !isProPlan {
@@ -1044,16 +1044,20 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 }
 
 // SendTelegramDirectReply sends a manual or AI CRM reply directly to a Telegram chat ("tg:<chatId>").
-func (m *Manager) SendTelegramDirectReply(rawUID, chatJID, text string) error {
+func (m *Manager) SendTelegramDirectReply(rawUID, chatJID, text, jwtSecret string) error {
 	cid := strings.TrimPrefix(strings.TrimSpace(chatJID), "tg:")
 	if cid == "" || strings.TrimSpace(text) == "" {
 		return fmt.Errorf("valid telegram chat id and message required")
 	}
 	cfg, err := m.GetTelegram(rawUID)
-	if err != nil || !cfg.BotConnected || strings.TrimSpace(cfg.BotToken) == "" {
+	if err != nil || !cfg.BotConnected {
 		return fmt.Errorf("Telegram Bot is not connected")
 	}
-	return sendTelegramText(cfg.BotToken, cid, strings.TrimSpace(text), nil, "")
+	tok, err := decryptIGToken(cfg.EncryptedBotToken, jwtSecret)
+	if err != nil || strings.TrimSpace(tok) == "" {
+		return fmt.Errorf("Telegram Bot token unavailable — please reconnect Telegram")
+	}
+	return sendTelegramText(tok, cid, strings.TrimSpace(text), nil, "")
 }
 
 func (m *Manager) upsertTelegramSubscriber(rawUID, chatID, username, firstName, lastMsg string) bool {
