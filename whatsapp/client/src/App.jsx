@@ -22,6 +22,7 @@ import { PrivacyPolicyPage, TermsOfServicePage } from './components/LegalPages';
 import { LoginPage } from './components/ui/sign-in-page';
 import WorkspaceHome from './components/workspace/WorkspaceHome';
 import AutomationsView from './components/workspace/AutomationsView';
+import StoreSetupView from './components/workspace/StoreSetupView';
 import CrmChatsView from './components/workspace/CrmChatsView';
 import BroadcastView from './components/workspace/BroadcastView';
 import TeamView from './components/workspace/TeamView';
@@ -73,6 +74,7 @@ import {
   CheckCircle2,
   Home,
   Zap,
+  Store,
   MessageSquare,
   Radio,
   Users,
@@ -1110,14 +1112,21 @@ export default function App() {
                 }`}>
                 {/* Top Brand + Collapse Toggle */}
                 <div className="overflow-y-auto overflow-x-hidden">
-                  <div className={`h-14 border-b border-[#EAE8E1] flex items-center ${sidebarCollapsed ? 'lg:justify-center px-3 justify-between' : 'justify-between px-4'}`}>
+                  <div className={`min-h-14 py-2 border-b border-[#EAE8E1] flex items-center ${sidebarCollapsed ? 'lg:justify-center px-3 justify-between' : 'justify-between px-4'}`}>
                     {!sidebarCollapsed && (
                       <button
-                        onClick={() => navigateTab('home')}
-                        className="text-[16px] font-semibold text-[#171614] tracking-tight hover:opacity-80 transition-opacity flex items-center gap-2 cursor-pointer"
+                        type="button"
+                        onClick={() => { setWsSubTab('store'); setMobileSidebarOpen(false); }}
+                        className="text-left min-w-0 flex-1 mr-2 group cursor-pointer"
+                        title="Open Business & Store Setup"
                       >
-                        <span>Whape</span>
-                        <span className="w-2 h-2 rounded-full bg-[#25D366]" title="Gateway Online" />
+                        <div className="flex items-center gap-2">
+                          <span className="text-[15.5px] font-semibold text-[#171614] tracking-tight">Whape</span>
+                          <span className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" title="Gateway Online" />
+                        </div>
+                        <div className="text-[11px] font-medium text-[#7D7A72] group-hover:text-[#128C4A] truncate leading-tight">
+                          {workspaceData?.profile?.businessName || 'Untitled'}
+                        </div>
                       </button>
                     )}
 
@@ -1171,6 +1180,12 @@ export default function App() {
                           icon: Bot,
                           badge: isPro ? 'Pro' : 'PRO',
                           badgeGreen: isPro
+                        },
+                        {
+                          id: 'store',
+                          label: 'Store & Setup',
+                          icon: Store,
+                          badge: `${(workspaceData?.crm?.products || []).length}`
                         },
                         {
                           id: 'connectors',
@@ -1449,6 +1464,20 @@ export default function App() {
                     ) : (
                       <OwnWhatsAppGate feature="Wapp AI" onNavigate={(tab) => setWsSubTab(tab)} />
                     )
+                  )}
+
+                  {wsSubTab === 'store' && (
+                    <StoreSetupView
+                      user={user}
+                      workspace={workspaceData}
+                      setWorkspace={setWorkspaceData}
+                      isPro={isPro}
+                      onOpenUpgrade={(plan = 'pro') => {
+                        setSelectedUpgradePlan(plan);
+                        setIsUpgradeModalOpen(true);
+                      }}
+                      showToast={showToast}
+                    />
                   )}
 
                   {wsSubTab === 'connectors' && (

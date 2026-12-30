@@ -2001,24 +2001,11 @@ func main() {
 	}))
 
 	mux.HandleFunc("POST /api/workspace/meta-cloud/connect", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
-		uid := fmt.Sprint(c["id"])
-		var body struct {
-			PhoneNumberID string `json:"phoneNumberId"`
-			WABAID        string `json:"wabaId"`
-			AccessToken   string `json:"accessToken"`
-			AppSecret     string `json:"appSecret"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
-			return
-		}
-		saved, err := wsMgr.ConnectMetaCloud(uid, body.PhoneNumberID, body.WABAID, body.AccessToken, body.AppSecret)
-		if err != nil {
-			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
-			return
-		}
-		eventBroker.Publish(uid, "meta_cloud_status", map[string]any{"connected": true, "phone": saved.DisplayPhone})
-		writeJSON(w, 200, map[string]any{"success": true, "metaCloud": saved.Safe(metaWebhookURL)})
+		writeJSON(w, 403, map[string]any{
+			"success": false,
+			"code":    "META_LOCKED",
+			"error":   "Official Meta Verified Cloud API is currently locked. Please connect your personal or business WhatsApp using QR Code.",
+		})
 	}))
 
 	mux.HandleFunc("POST /api/workspace/meta-cloud/disconnect", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
@@ -2485,6 +2472,7 @@ func main() {
 		uid := fmt.Sprint(c["id"])
 		var body struct {
 			Phone   string `json:"phone"`
+			ChatJID string `json:"chatJid"`
 			Name    string `json:"name"`
 			Message string `json:"message"`
 		}
@@ -2493,27 +2481,171 @@ func main() {
 			return
 		}
 		msg := strings.TrimSpace(body.Message)
-		if strings.TrimSpace(body.Phone) == "" || msg == "" || len(msg) > workspace.MaxMessageLength {
-			writeJSON(w, 400, map[string]any{"success": false, "error": "Valid phone and message required"})
+		chatJID := strings.TrimSpace(body.ChatJID)
+		if (strings.TrimSpace(body.Phone) == "" && chatJID == "") || msg == "" || len(msg) > workspace.MaxMessageLength {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Valid contact and message required"})
+			return
+		}
+		// Route Telegram CRM contacts cleanly via Telegram Bot
+		if strings.HasPrefix(chatJID, "tg:") {
+			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, msg); err != nil {
+				writeJSON(w, 503, map[string]any{"success": false, "error": err.Error()})
+				return
+			}
+			contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, chatJID, body.Phone, body.Name, "out", msg)
+			writeJSON(w, 200, map[string]any{"success": true, "contact": contact, "messageId": "tg"})
 			return
 		}
 		if !hasAnyWhatsApp(uid) {
 			writeJSON(w, 403, map[string]any{
 				"success": false,
 				"code":    "OWN_WHATSAPP_REQUIRED",
-				"error":   "Connect WhatsApp (QR or Meta Cloud API) to send CRM replies.",
+				"error":   "Connect WhatsApp (QR) to send CRM replies.",
 			})
 			return
 		}
-		replyTarget := wsMgr.ResolveReplyTarget(uid, body.Phone)
+		replyTarget := chatJID
+		if replyTarget == "" {
+			replyTarget = wsMgr.ResolveReplyTarget(uid, body.Phone)
+		}
 		msgID, disp, _, sendErr := sendReserved(uid, replyTarget, msg, false, nil)
 		if sendErr != nil {
 			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
 			return
 		}
-		database.LogMessage(uid, disp, msg, "delivered", msgID, "")
-		contact, _, _ := wsMgr.AppendChatMessage(uid, disp, body.Name, "out", msg)
+		logPhone := strings.TrimSpace(body.Phone)
+		if logPhone == "" || strings.HasSuffix(logPhone, "@lid") {
+			logPhone = disp
+		}
+		database.LogMessage(uid, logPhone, msg, "delivered", msgID, "")
+		// Always append using original chatJID + body.Phone so @lid never creates a duplicate phantom contact!
+		contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, replyTarget, body.Phone, body.Name, "out", msg)
 		writeJSON(w, 200, map[string]any{"success": true, "contact": contact, "messageId": msgID})
+	}))
+
+	// Wapp AI Smart Context Reply directly inside CRM Chat (reads full conversation + replies or drafts)
+	mux.HandleFunc("POST /api/workspace/crm/ai-reply", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			Phone    string `json:"phone"`
+			ChatJID  string `json:"chatJid"`
+			Name     string `json:"name"`
+			AutoSend bool   `json:"autoSend"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		chatJID := strings.TrimSpace(body.ChatJID)
+		history, _ := wsMgr.GetContactHistoryAndHandover(uid, chatJID, body.Phone)
+		lastCustomerMsg := ""
+		for i := len(history) - 1; i >= 0; i-- {
+			if history[i].Direction == "in" && strings.TrimSpace(history[i].Text) != "" {
+				lastCustomerMsg = strings.TrimSpace(history[i].Text)
+				break
+			}
+		}
+		if lastCustomerMsg == "" && len(history) > 0 {
+			lastCustomerMsg = strings.TrimSpace(history[len(history)-1].Text)
+		}
+		if lastCustomerMsg == "" {
+			lastCustomerMsg = "Hi"
+		}
+		extraCtx := "Read the conversation context carefully. If the customer asked a question, answer concisely using our business model, FAQs, and catalog. If they said thanks, ok, or no, send a brief warm polite closing."
+		aiRes, aiErr := wsMgr.GenerateAIReply(uid, lastCustomerMsg, history, extraCtx, serverAIKeys, body.AutoSend)
+		if aiErr != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": aiErr.Error()})
+			return
+		}
+		replyText := strings.TrimSpace(aiRes.Reply)
+		if !body.AutoSend {
+			writeJSON(w, 200, map[string]any{"success": true, "reply": replyText, "model": aiRes.Model, "sent": false})
+			return
+		}
+		if strings.HasPrefix(chatJID, "tg:") {
+			if err := wsMgr.SendTelegramDirectReply(uid, chatJID, replyText); err != nil {
+				writeJSON(w, 503, map[string]any{"success": false, "error": err.Error()})
+				return
+			}
+			contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, chatJID, body.Phone, body.Name, "auto", replyText)
+			writeJSON(w, 200, map[string]any{"success": true, "reply": replyText, "model": aiRes.Model, "sent": true, "contact": contact})
+			return
+		}
+		if !hasAnyWhatsApp(uid) {
+			writeJSON(w, 403, map[string]any{"success": false, "error": "Connect WhatsApp to send Wapp AI reply."})
+			return
+		}
+		replyTarget := chatJID
+		if replyTarget == "" {
+			replyTarget = wsMgr.ResolveReplyTarget(uid, body.Phone)
+		}
+		msgID, disp, _, sendErr := sendReserved(uid, replyTarget, replyText, false, nil)
+		if sendErr != nil {
+			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
+			return
+		}
+		logPhone := strings.TrimSpace(body.Phone)
+		if logPhone == "" || strings.HasSuffix(logPhone, "@lid") {
+			logPhone = disp
+		}
+		database.LogMessage(uid, logPhone, replyText, "delivered", msgID, "")
+		contact, _, _ := wsMgr.AppendChatMessageWithJID(uid, replyTarget, body.Phone, body.Name, "auto", replyText)
+		writeJSON(w, 200, map[string]any{"success": true, "reply": replyText, "model": aiRes.Model, "sent": true, "contact": contact, "messageId": msgID})
+	}))
+
+	// WhatsApp Channels (Newsletters): List, Create & Broadcast Post
+	mux.HandleFunc("GET /api/workspace/channels", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		list, err := waMgr.ListUserChannels(uid)
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"success": true, "channels": []any{}, "warning": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "channels": list})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/channels", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		if strings.TrimSpace(body.Name) == "" {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Channel name is required."})
+			return
+		}
+		ch, err := waMgr.CreateUserChannel(uid, body.Name, body.Description)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "channel": ch})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/channels/post", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		var body struct {
+			ChannelJID string `json:"channelJid"`
+			Message    string `json:"message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
+			return
+		}
+		if strings.TrimSpace(body.ChannelJID) == "" || strings.TrimSpace(body.Message) == "" {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Channel and message are required."})
+			return
+		}
+		msgID, _, _, sendErr := sendReserved(uid, strings.TrimSpace(body.ChannelJID), strings.TrimSpace(body.Message), true, nil)
+		if sendErr != nil {
+			writeJSON(w, 503, map[string]any{"success": false, "error": sendErr.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "messageId": msgID})
 	}))
 
 	// Broadcasts
@@ -2632,19 +2764,35 @@ func main() {
 			go func(bc workspace.BroadcastCampaign, targets []workspace.CRMContact) {
 				sent, failed := 0, 0
 				for _, ct := range targets {
+					if strings.HasPrefix(ct.ChatJID, "tg:") {
+						if tErr := wsMgr.SendTelegramDirectReply(uid, ct.ChatJID, bc.Message); tErr != nil {
+							failed++
+						} else {
+							sent++
+							_, _, _ = wsMgr.AppendChatMessageWithJID(uid, ct.ChatJID, ct.Phone, ct.Name, "out", bc.Message)
+						}
+						continue
+					}
 					if !hasAnyWhatsApp(uid) {
 						failed++
 						continue
 					}
-					dest := wsMgr.ResolveReplyTarget(uid, ct.Phone)
+					dest := ct.ChatJID
+					if dest == "" {
+						dest = wsMgr.ResolveReplyTarget(uid, ct.Phone)
+					}
 					msgID, disp, _, sendErr := sendReserved(uid, dest, bc.Message, false, nil)
 					if sendErr != nil {
 						failed++
 						database.LogMessage(uid, ct.Phone, bc.Message, "failed", "", sendErr.Error())
 					} else {
 						sent++
-						database.LogMessage(uid, disp, bc.Message, "delivered", msgID, "")
-						_, _, _ = wsMgr.AppendChatMessage(uid, disp, ct.Name, "out", bc.Message)
+						logP := ct.Phone
+						if logP == "" || strings.HasSuffix(logP, "@lid") {
+							logP = disp
+						}
+						database.LogMessage(uid, logP, bc.Message, "delivered", msgID, "")
+						_, _, _ = wsMgr.AppendChatMessageWithJID(uid, dest, ct.Phone, ct.Name, "out", bc.Message)
 					}
 				}
 				bc.SentCount = sent

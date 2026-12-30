@@ -1043,6 +1043,19 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 	}
 }
 
+// SendTelegramDirectReply sends a manual or AI CRM reply directly to a Telegram chat ("tg:<chatId>").
+func (m *Manager) SendTelegramDirectReply(rawUID, chatJID, text string) error {
+	cid := strings.TrimPrefix(strings.TrimSpace(chatJID), "tg:")
+	if cid == "" || strings.TrimSpace(text) == "" {
+		return fmt.Errorf("valid telegram chat id and message required")
+	}
+	cfg, err := m.GetTelegram(rawUID)
+	if err != nil || !cfg.BotConnected || strings.TrimSpace(cfg.BotToken) == "" {
+		return fmt.Errorf("Telegram Bot is not connected")
+	}
+	return sendTelegramText(cfg.BotToken, cid, strings.TrimSpace(text), nil, "")
+}
+
 func (m *Manager) upsertTelegramSubscriber(rawUID, chatID, username, firstName, lastMsg string) bool {
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {

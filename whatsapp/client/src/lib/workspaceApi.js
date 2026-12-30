@@ -416,7 +416,12 @@ export async function deleteWorkspaceContact(userId, currentWs, id) {
 export async function sendCrmReply(userId, currentWs, contact, message) {
   const res = await tryApiJson('/api/workspace/crm/reply', {
     method: 'POST',
-    body: JSON.stringify({ phone: contact.phone, name: contact.name, message })
+    body: JSON.stringify({
+      phone: contact.phone,
+      chatJid: contact.chatJid || '',
+      name: contact.name,
+      message
+    })
   });
   const delivered = Boolean(res.ok && res.data?.success);
   if (!delivered) {
@@ -1074,4 +1079,70 @@ export async function runDailyLearningNow() {
     };
   }
   return { success: false, error: res.data?.error || 'Could not run daily AI learning.' };
+}
+
+// ---------------- CRM WAPP AI SMART REPLY ----------------
+
+export async function requestCrmAiReply(userId, currentWs, contact, { autoSend = false } = {}) {
+  const res = await tryApiJson('/api/workspace/crm/ai-reply', {
+    method: 'POST',
+    body: JSON.stringify({
+      phone: contact.phone,
+      chatJid: contact.chatJid || '',
+      name: contact.name,
+      autoSend: Boolean(autoSend)
+    })
+  });
+  if (res.ok && res.data?.success) {
+    let nextWs = currentWs;
+    if (res.data.contact) {
+      const updated = res.data.contact;
+      const contacts = [
+        updated,
+        ...(currentWs?.crm?.contacts || []).filter((c) => c.id !== updated.id && c.phone !== updated.phone)
+      ];
+      nextWs = { ...currentWs, crm: { ...(currentWs?.crm || {}), contacts } };
+      saveLocalWorkspace(userId, nextWs);
+    }
+    return {
+      success: true,
+      reply: res.data.reply || '',
+      model: res.data.model || '',
+      sent: Boolean(res.data.sent),
+      workspace: nextWs
+    };
+  }
+  return { success: false, error: res.data?.error || 'Could not generate Wapp AI reply.' };
+}
+
+// ---------------- WHATSAPP CHANNELS (NEWSLETTERS) ----------------
+
+export async function fetchWhatsAppChannels() {
+  const res = await tryApiJson('/api/workspace/channels', { method: 'GET' });
+  if (res.ok && res.data?.success) {
+    return { success: true, channels: res.data.channels || [], warning: res.data.warning || '' };
+  }
+  return { success: false, channels: [], warning: res.data?.error || '' };
+}
+
+export async function createWhatsAppChannel({ name, description = '' }) {
+  const res = await tryApiJson('/api/workspace/channels', {
+    method: 'POST',
+    body: JSON.stringify({ name, description })
+  });
+  if (res.ok && res.data?.success && res.data?.channel) {
+    return { success: true, channel: res.data.channel };
+  }
+  return { success: false, error: res.data?.error || 'Could not create WhatsApp channel.' };
+}
+
+export async function postWhatsAppChannel({ channelJid, message }) {
+  const res = await tryApiJson('/api/workspace/channels/post', {
+    method: 'POST',
+    body: JSON.stringify({ channelJid, message })
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, messageId: res.data.messageId || '' };
+  }
+  return { success: false, error: res.data?.error || 'Could not post to channel.' };
 }

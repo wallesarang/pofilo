@@ -86,13 +86,23 @@ func newID(prefix string) string {
 
 // ---------------- DATA MODELS (Per-user JSON files on VPS) ----------------
 
+type PlatformLink struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Platform  string `json:"platform"` // "Shopify" | "Cloudflare" | "Custom Store" | "REST API" | "Other"
+	URL       string `json:"url"`
+	APIKey    string `json:"apiKey,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+}
+
 type BusinessProfile struct {
-	BusinessName   string `json:"businessName"`
-	BusinessType   string `json:"businessType"`
-	WelcomeEnabled bool   `json:"welcomeEnabled"`
-	WelcomeMessage string `json:"welcomeMessage"`
-	DailySafeCap   int    `json:"dailySafeCap"`
-	UpdatedAt      string `json:"updatedAt"`
+	BusinessName   string         `json:"businessName"`
+	BusinessType   string         `json:"businessType"`
+	WelcomeEnabled bool           `json:"welcomeEnabled"`
+	WelcomeMessage string         `json:"welcomeMessage"`
+	DailySafeCap   int            `json:"dailySafeCap"`
+	PlatformLinks  []PlatformLink `json:"platformLinks,omitempty"`
+	UpdatedAt      string         `json:"updatedAt"`
 }
 
 type FlowPosition struct {
@@ -191,14 +201,24 @@ type BroadcastCampaign struct {
 	SentAt            string `json:"sentAt,omitempty"`
 }
 
+type TeamJob struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Priority  string `json:"priority"` // "Normal" | "High" | "Urgent"
+	Status    string `json:"status"`   // "Pending" | "In Progress" | "Done"
+	DueNote   string `json:"dueNote,omitempty"`
+	CreatedAt string `json:"createdAt"`
+}
+
 type TeamMember struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Phone        string `json:"phone"`
-	Role         string `json:"role"` // "Admin" | "Sales" | "Support" | "Delivery"
-	AssignedWork string `json:"assignedWork"`
-	Active       bool   `json:"active"`
-	AddedAt      string `json:"addedAt"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Phone        string    `json:"phone"`
+	Role         string    `json:"role"` // "Admin" | "Sales" | "Support" | "Delivery"
+	AssignedWork string    `json:"assignedWork"`
+	Jobs         []TeamJob `json:"jobs,omitempty"`
+	Active       bool      `json:"active"`
+	AddedAt      string    `json:"addedAt"`
 }
 
 type CommunityUpdate struct {
@@ -728,6 +748,27 @@ func (m *Manager) AppendChatMessage(rawUID, phone, name, direction, text string)
 	return m.AppendChatMessageWithJID(rawUID, "", phone, name, direction, text)
 }
 
+func cleanDisplayName(raw, fallbackPhone, chatJID string) string {
+	s := strings.TrimSpace(raw)
+	if strings.Trim(s, ".-_~•· ") == "" {
+		s = ""
+	}
+	if s != "" {
+		return clipText(s, 80)
+	}
+	if fallbackPhone != "" && !strings.HasSuffix(fallbackPhone, "@lid") {
+		return fallbackPhone
+	}
+	if chatJID != "" {
+		idPart := strings.Split(chatJID, "@")[0]
+		if len(idPart) > 4 {
+			return "Contact #" + idPart[len(idPart)-4:]
+		}
+		return "Contact #" + idPart
+	}
+	return "WhatsApp Contact"
+}
+
 func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, direction, text string) (CRMContact, bool, error) {
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
@@ -739,9 +780,25 @@ func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, directi
 
 	path := filepath.Join(dir, "crm.json")
 	crm := readJSONFile(path, CRMData{Products: []Product{}, Contacts: []CRMContact{}})
-	normPhone := NormalizePhone(phone)
-	if normPhone == "" && chatJID != "" {
-		normPhone = NormalizePhone(strings.Split(chatJID, "@")[0])
+	isTelegram := strings.HasPrefix(chatJID, "tg:")
+	normPhone := ""
+	if isTelegram {
+		normPhone = strings.TrimSpace(phone)
+		if normPhone == "" {
+			normPhone = strings.TrimPrefix(chatJID, "tg:")
+		}
+	} else {
+		// Never treat raw @lid string as a phone number if a real phone isn't available
+		rawPhone := strings.TrimSpace(phone)
+		if !strings.HasSuffix(strings.ToLower(rawPhone), "@lid") {
+			normPhone = NormalizePhone(rawPhone)
+		}
+		if normPhone == "" && chatJID != "" && !strings.HasSuffix(strings.ToLower(chatJID), "@lid") {
+			normPhone = NormalizePhone(strings.Split(chatJID, "@")[0])
+		}
+		if normPhone == "" && chatJID != "" {
+			normPhone = strings.Split(chatJID, "@")[0]
+		}
 	}
 	if normPhone == "" {
 		return CRMContact{}, false, fmt.Errorf("invalid phone")
@@ -756,7 +813,11 @@ func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, directi
 
 	idx := -1
 	for i := range crm.Contacts {
-		if (chatJID != "" && crm.Contacts[i].ChatJID == chatJID) || crm.Contacts[i].Phone == normPhone {
+		if chatJID != "" && crm.Contacts[i].ChatJID == chatJID {
+			idx = i
+			break
+		}
+		if normPhone != "" && (crm.Contacts[i].Phone == normPhone || NormalizePhone(crm.Contacts[i].Phone) == normPhone) {
 			idx = i
 			break
 		}
@@ -764,14 +825,11 @@ func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, directi
 
 	isNew := idx == -1
 	var contact CRMContact
+	cleanedName := cleanDisplayName(name, normPhone, chatJID)
 	if isNew {
-		displayName := strings.TrimSpace(name)
-		if displayName == "" {
-			displayName = normPhone
-		}
 		contact = CRMContact{
 			ID:          newID("ct"),
-			Name:        displayName,
+			Name:        cleanedName,
 			Phone:       normPhone,
 			ChatJID:     chatJID,
 			Tag:         "Lead",
@@ -785,8 +843,9 @@ func (m *Manager) AppendChatMessageWithJID(rawUID, chatJID, phone, name, directi
 		if chatJID != "" {
 			contact.ChatJID = chatJID
 		}
-		if (contact.Name == "" || contact.Name == contact.Phone) && strings.TrimSpace(name) != "" {
-			contact.Name = strings.TrimSpace(name)
+		// Heal any old "." or empty contact name cleanly
+		if strings.Trim(contact.Name, ".-_~•· ") == "" || contact.Name == contact.Phone {
+			contact.Name = cleanedName
 		}
 		contact.LastMessage = msg.Text
 		contact.LastAt = now

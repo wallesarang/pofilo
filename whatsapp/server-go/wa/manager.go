@@ -217,15 +217,27 @@ func (s *Session) Init() error {
 				senderPhone = e.Info.Chat.User
 			} else if e.Info.Sender.Server == types.DefaultUserServer && e.Info.Sender.User != "" {
 				senderPhone = e.Info.Sender.User
-			} else if e.Info.Sender.User != "" {
-				senderPhone = e.Info.Sender.User
-			} else {
-				senderPhone = e.Info.Chat.User
+			} else if e.Info.Chat.Server == types.HiddenUserServer && cli.Store != nil && cli.Store.LIDs != nil {
+				// Resolve real phone number for WhatsApp @lid privacy contacts!
+				if pn, lErr := cli.Store.LIDs.GetPNForLID(context.Background(), e.Info.Chat.ToNonAD()); lErr == nil && pn.User != "" {
+					senderPhone = pn.User
+				}
+			}
+			if senderPhone == "" {
+				if e.Info.Sender.User != "" {
+					senderPhone = e.Info.Sender.User
+				} else {
+					senderPhone = e.Info.Chat.User
+				}
 			}
 			if chatJID == "" && senderPhone == "" {
 				return
 			}
 			pushName := strings.TrimSpace(e.Info.PushName)
+			// Strip dot-only / punctuation-only WhatsApp privacy push names (e.g. ".")
+			if strings.Trim(pushName, ".-_~•· ") == "" {
+				pushName = ""
+			}
 			cb := s.onIncomingMessage
 			uid := s.ID
 			go cb(uid, chatJID, senderPhone, pushName, text)
@@ -660,14 +672,89 @@ func (m *Manager) ListUserGroups(userID string) ([]GroupSummary, error) {
 		if g == nil {
 			continue
 		}
+		invite, _ := cli.GetGroupInviteLink(ctx, g.JID, false)
 		out = append(out, GroupSummary{
 			JID:         g.JID.String(),
 			Name:        g.Name,
 			Topic:       g.Topic,
 			MemberCount: len(g.Participants),
+			InviteLink:  invite,
 		})
 	}
 	return out, nil
+}
+
+type ChannelSummary struct {
+	JID             string `json:"jid"`
+	Name            string `json:"name"`
+	Description     string `json:"description,omitempty"`
+	SubscriberCount int    `json:"subscriberCount"`
+	InviteLink      string `json:"inviteLink,omitempty"`
+	Role            string `json:"role,omitempty"`
+}
+
+func (m *Manager) ListUserChannels(userID string) ([]ChannelSummary, error) {
+	cli, err := m.getReadyUserClient(userID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	list, err := cli.GetSubscribedNewsletters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChannelSummary, 0, len(list))
+	for _, n := range list {
+		if n == nil {
+			continue
+		}
+		inv := ""
+		if n.ThreadMeta.InviteCode != "" {
+			inv = "https://whatsapp.com/channel/" + n.ThreadMeta.InviteCode
+		}
+		role := ""
+		if n.ViewerMeta != nil {
+			role = string(n.ViewerMeta.Role)
+		}
+		out = append(out, ChannelSummary{
+			JID:             n.ID.String(),
+			Name:            n.ThreadMeta.Name.Text,
+			Description:     n.ThreadMeta.Description.Text,
+			SubscriberCount: n.ThreadMeta.SubscriberCount,
+			InviteLink:      inv,
+			Role:            role,
+		})
+	}
+	return out, nil
+}
+
+func (m *Manager) CreateUserChannel(userID, name, description string) (ChannelSummary, error) {
+	cli, err := m.getReadyUserClient(userID)
+	if err != nil {
+		return ChannelSummary{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	meta, err := cli.CreateNewsletter(ctx, whatsmeow.CreateNewsletterParams{
+		Name:        strings.TrimSpace(name),
+		Description: strings.TrimSpace(description),
+	})
+	if err != nil {
+		return ChannelSummary{}, err
+	}
+	inv := ""
+	if meta.ThreadMeta.InviteCode != "" {
+		inv = "https://whatsapp.com/channel/" + meta.ThreadMeta.InviteCode
+	}
+	return ChannelSummary{
+		JID:             meta.ID.String(),
+		Name:            meta.ThreadMeta.Name.Text,
+		Description:     meta.ThreadMeta.Description.Text,
+		SubscriberCount: meta.ThreadMeta.SubscriberCount,
+		InviteLink:      inv,
+		Role:            "OWNER",
+	}, nil
 }
 
 func (m *Manager) CreateUserGroup(userID, name, description string, participantPhones []string) (GroupSummary, error) {

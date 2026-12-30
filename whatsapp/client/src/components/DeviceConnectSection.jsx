@@ -26,7 +26,8 @@ import {
   ListOrdered,
   Link2,
   Terminal,
-  Trash2
+  Trash2,
+  Lock
 } from 'lucide-react';
 
 export default function DeviceConnectSection({ user, stats, onStatusChange, showToast }) {
@@ -361,32 +362,28 @@ export default function DeviceConnectSection({ user, stats, onStatusChange, show
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setModeTab('meta')}
-            className={`text-left p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start justify-between gap-3 ${
-              modeTab === 'meta'
-                ? 'border-[#128C4A] bg-[#EDF9F2]/60'
-                : 'border-[#EAE8E1] bg-white hover:border-[#CBEFD9]'
-            }`}
+          <div
+            className="text-left p-4 rounded-2xl border-2 border-[#EAE8E1] bg-[#FAF9F6]/80 opacity-75 cursor-not-allowed flex items-start justify-between gap-3 select-none"
+            title="Meta Verified Cloud API is currently locked"
           >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] flex items-center justify-center text-[#128C4A] shrink-0">
-                <ShieldCheck className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-xl bg-[#F0EFEA] border border-[#E3E0D7] flex items-center justify-center text-[#8E8B82] shrink-0">
+                <Lock className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-[#171614]">Option 2 · Meta Verified Cloud API</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#128C4A] text-white font-semibold">
-                    {isMetaConnected ? 'VERIFIED LIVE' : 'OFFICIAL API'}
+                  <span className="text-sm font-semibold text-[#66635B]">Option 2 · Meta Verified Cloud API</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded bg-[#171614] text-white font-semibold">
+                    <Lock className="w-2.5 h-2.5" />
+                    LOCKED
                   </span>
                 </div>
-                <p className="text-xs text-[#66635B] mt-1 leading-relaxed">
-                  Connect official Meta API key for native clickable Reply Buttons, Interactive Lists, CTA URLs &amp; Templates.
+                <p className="text-xs text-[#8E8B82] mt-1 leading-relaxed">
+                  Currently unavailable. Connect your Personal or Business WhatsApp using Option 1 (QR Code) to unlock all features.
                 </p>
               </div>
             </div>
-          </button>
+          </div>
         </div>
       </div>
 
