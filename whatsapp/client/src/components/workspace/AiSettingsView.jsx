@@ -793,13 +793,13 @@ export default function AiSettingsView({
                       </span>
                       <div className="min-w-0">
                         <div className="text-[9px] font-mono uppercase text-[#9A968C]">Trigger</div>
-                        <div className="text-xs font-semibold text-[#171614] truncate">WhatsApp Msg</div>
+                        <div className="text-xs font-semibold text-[#171614] truncate">WA + TG Msg</div>
                       </div>
                     </div>
                     <GripHorizontal className="w-3.5 h-3.5 text-[#D0CCC2]" />
                   </div>
                   <div className="mt-2 text-[10.5px] text-[#7D7A72] truncate">
-                    Incoming customer chat
+                    WhatsApp &amp; Telegram chat
                   </div>
                   <span className="absolute -right-2 top-[34px] w-3.5 h-3.5 rounded-full bg-[#128C4A] border-2 border-white shadow-xs" />
                 </div>
@@ -876,7 +876,7 @@ export default function AiSettingsView({
                     </div>
                   </div>
                   <div className="mt-2 text-[10.5px] text-[#7D7A72] truncate">
-                    Auto-reply on WhatsApp
+                    Auto-reply on WA &amp; TG
                   </div>
                 </div>
 

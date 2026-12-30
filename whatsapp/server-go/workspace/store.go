@@ -120,7 +120,8 @@ type Automation struct {
 	ID              string        `json:"id"`
 	Name            string        `json:"name"`
 	Description     string        `json:"description,omitempty"`
-	TriggerType     string        `json:"triggerType"` // "keyword" | "welcome" | "any" | "product" | "away"
+	Channels        string        `json:"channels,omitempty"` // "both" (default) | "whatsapp" (Pro) | "telegram" (Pro)
+	TriggerType     string        `json:"triggerType"`        // "keyword" | "welcome" | "any" | "product" | "away"
 	Keywords        []string      `json:"keywords"`
 	MatchMode       string        `json:"matchMode"` // "contains" | "exact"
 	ReplyText       string        `json:"replyText"`
@@ -453,6 +454,12 @@ func (m *Manager) SaveAutomation(rawUID string, a Automation) (Automation, error
 	a.Name = clipText(a.Name, 100)
 	a.Description = clipText(a.Description, 600)
 	a.ReplyText = clipText(a.ReplyText, MaxMessageLength)
+	switch strings.ToLower(strings.TrimSpace(a.Channels)) {
+	case "whatsapp", "telegram":
+		a.Channels = strings.ToLower(strings.TrimSpace(a.Channels))
+	default:
+		a.Channels = "both"
+	}
 	if a.TriggerType != "welcome" && a.TriggerType != "keyword" && a.TriggerType != "any" && a.TriggerType != "product" && a.TriggerType != "away" {
 		a.TriggerType = "keyword"
 	}

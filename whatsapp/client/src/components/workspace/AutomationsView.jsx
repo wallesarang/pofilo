@@ -121,8 +121,9 @@ function toDraft(auto) {
 
   return {
     id: auto?.id || '',
-    name: auto?.name || 'New WhatsApp Bot',
+    name: auto?.name || 'New Bot Flow',
     description: auto?.description || embeddedGraph?.description || '',
+    channels: auto?.channels || 'both',
     triggerType: auto?.triggerType || embeddedGraph?.triggerType || 'keyword',
     keywords: Array.isArray(auto?.keywords) ? [...auto.keywords] : [],
     matchMode: auto?.matchMode || 'contains',
@@ -644,6 +645,7 @@ export default function AutomationsView({
       id: activeDraft.id || undefined,
       name: activeDraft.name.trim(),
       description: (activeDraft.description || '').trim(),
+      channels: isPro ? (activeDraft.channels || 'both') : 'both',
       triggerType: activeDraft.triggerType,
       keywords: activeDraft.triggerType === 'keyword' ? finalKeywords : [],
       matchMode: activeDraft.matchMode,
@@ -1448,6 +1450,61 @@ export default function AutomationsView({
                         placeholder="e.g. Support ticket bot, store menu bot, booking assistant..."
                         className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E3E0D7] focus:border-[#171614] focus:bg-white text-xs outline-none resize-none leading-relaxed"
                       />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-[11.5px] font-medium text-[#55524B]">
+                          Run on Channels
+                        </label>
+                        {!isPro && (
+                          <span className="text-[10px] font-mono text-[#7D7A72]">
+                            Separate channels = Pro
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { id: 'both', title: 'WA + TG', desc: 'Combined', proOnly: false },
+                          { id: 'whatsapp', title: 'WA Only', desc: 'Separate', proOnly: true },
+                          { id: 'telegram', title: 'TG Only', desc: 'Separate', proOnly: true }
+                        ].map((ch) => {
+                          const currentCh = activeDraft.channels || 'both';
+                          const selected = currentCh === ch.id;
+                          const locked = ch.proOnly && !isPro;
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => {
+                                if (locked) {
+                                  if (onOpenUpgrade) onOpenUpgrade('pro');
+                                  return;
+                                }
+                                updateDraft({ ...activeDraft, channels: ch.id });
+                              }}
+                              className={`p-2 rounded-xl border text-left cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-[#EDF9F2] border-[#128C4A]'
+                                  : locked
+                                    ? 'bg-[#FAF9F6] border-[#EAE8E1] opacity-80 hover:border-[#171614]'
+                                    : 'bg-[#FAF9F6] border-[#EAE8E1] hover:border-[#CFCBC0]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[11px] font-semibold text-[#171614]">{ch.title}</span>
+                                {ch.proOnly && (
+                                  <span className="inline-flex items-center gap-0.5 text-[8.5px] font-mono font-bold px-1 py-0.2 rounded bg-[#171614] text-[#25D366]">
+                                    {locked && <Lock className="w-2 h-2" />}
+                                    PRO
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[9.5px] text-[#7D7A72] mt-0.5">{ch.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div>
@@ -3002,9 +3059,14 @@ export default function AutomationsView({
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-[#9A968C] pt-0.5">
-                <span>
-                  {steps.length} node{steps.length === 1 ? '' : 's'} · {auto.hitCount || 0} runs
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded bg-[#EDF9F2] text-[#128C4A] font-mono text-[9.5px] font-semibold">
+                    {auto.channels === 'whatsapp' ? 'WA Only' : auto.channels === 'telegram' ? 'TG Only' : 'WA + TG'}
+                  </span>
+                  <span>
+                    {steps.length} node{steps.length === 1 ? '' : 's'} · {auto.hitCount || 0} runs
+                  </span>
+                </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[#128C4A] font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                     Open canvas →

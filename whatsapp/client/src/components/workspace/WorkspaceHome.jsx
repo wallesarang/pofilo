@@ -236,6 +236,8 @@ export default function WorkspaceHome({
 
     const totalAutoHits = automations.reduce((sum, a) => sum + (Number(a.hitCount) || 0), 0);
     const optedInCount = filteredLeads.filter((c) => c.optedIn && !c.unsubscribed).length;
+    const tgLeadsCount = filteredLeads.filter((c) => String(c.chatJid || '').startsWith('tg:')).length;
+    const waLeadsCount = filteredLeads.length - tgLeadsCount;
 
     // Message Reply Conversion Rate (% of inbound conversations that received an auto/agent reply)
     let chatsWithInbound = 0;
@@ -287,6 +289,8 @@ export default function WorkspaceHome({
       outboundInRange,
       filteredLeads,
       newLeadsCount: filteredLeads.length,
+      waLeadsCount,
+      tgLeadsCount,
       optedInCount,
       tagBreakdown,
       totalAutoHits,
@@ -489,7 +493,7 @@ export default function WorkspaceHome({
             </span>
           </div>
           <p className="text-[10.5px] text-[#9A968C] mt-1">
-            {analytics.optedInCount} opted-in active
+            {analytics.waLeadsCount} WA · {analytics.tgLeadsCount} TG · {analytics.optedInCount} opted-in
           </p>
         </button>
 
@@ -859,8 +863,17 @@ export default function WorkspaceHome({
                         className="hover:bg-[#FAF9F6] transition-colors cursor-pointer"
                       >
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-[#171614] truncate max-w-[160px]">
-                            {c.name || c.phone}
+                          <div className="flex items-center gap-1.5">
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold ${
+                              String(c.chatJid || '').startsWith('tg:')
+                                ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                : 'bg-[#EDF9F2] text-[#128C4A] border border-[#CBEFD9]'
+                            }`}>
+                              {String(c.chatJid || '').startsWith('tg:') ? 'TG' : 'WA'}
+                            </span>
+                            <span className="font-semibold text-[#171614] truncate max-w-[140px]">
+                              {c.name || c.phone}
+                            </span>
                           </div>
                           <div className="text-[11px] font-mono text-[#8E8B82]">{c.phone}</div>
                         </td>

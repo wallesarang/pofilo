@@ -728,7 +728,7 @@ type tgWebhookMessage struct {
 	} `json:"chat"`
 }
 
-func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret string, serverKeys ServerAIKeys, googleClientID, googleClientSecret string) {
+func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret string, serverKeys ServerAIKeys, googleClientID, googleClientSecret string, isProPlan bool, frontendURL string) {
 	var upd struct {
 		UpdateID        int64             `json:"update_id"`
 		Message         *tgWebhookMessage `json:"message"`
@@ -798,6 +798,27 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 
 	// Record / update subscriber (and detect brand-new subscriber)
 	isNewSub := m.upsertTelegramSubscriber(uid, chatID, username, firstName, incomingText)
+
+	// Log into unified CRM so Home analytics, reply conversion & Pro Daily Learning cover BOTH WhatsApp & Telegram!
+	tgChatKey := "tg:" + chatID
+	tgDisplayName := strings.TrimSpace(firstName)
+	if tgDisplayName == "" && username != "" {
+		tgDisplayName = "@" + username
+	}
+	if tgDisplayName == "" {
+		tgDisplayName = "Telegram " + chatID
+	}
+	tgHandle := chatID
+	if username != "" {
+		tgHandle = "@" + username
+	}
+	_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "in", incomingText)
+
+	// Pro-only Daily Self-Learning also learns from Telegram leads automatically
+	if isProPlan {
+		m.MaybeTriggerDailyLearning(uid, serverKeys)
+	}
+
 	if isNewSub {
 		go func(u, cid, uname, fname, txt string) {
 			if connCfg, cErr := m.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected && connCfg.GoogleSheet.SyncNewLeads {
@@ -876,7 +897,90 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 		}
 	}
 
-	// 2. Match configured bot rules
+	// 2. Unified Omnichannel Visual Automations (Combined WA+TG on Free/Basic, or Telegram-Only on Pro!)
+	history, handoverPaused := m.GetContactHistoryAndHandover(uid, tgChatKey, tgHandle)
+	if handoverPaused {
+		return
+	}
+	if unifiedActions, matchedFlow := m.RunIncomingWorkflowForChannel(uid, "telegram", tgChatKey, tgHandle, tgDisplayName, incomingText, isNewSub); len(unifiedActions) > 0 {
+		for _, act := range unifiedActions {
+			if act.DelaySec > 0 && act.DelaySec <= 15 {
+				time.Sleep(time.Duration(act.DelaySec) * time.Second)
+			}
+			if act.Type == "sheet_sync" && act.SheetRow != nil {
+				row := *act.SheetRow
+				go func(u string, r SheetRowPayload) {
+					if connCfg, cErr := m.GetConnectors(u); cErr == nil && connCfg.GoogleSheet.Connected {
+						_ = m.PushRowToGoogleSheet(u, r, googleClientID, googleClientSecret)
+					}
+				}(uid, row)
+				continue
+			}
+			if act.Type == "webhook" && act.WebhookURL != "" {
+				hookURL := act.WebhookURL
+				payload := act.WebhookPayload
+				go func(targetURL string, body map[string]any) {
+					b, _ := json.Marshal(body)
+					client := &http.Client{Timeout: 6 * time.Second}
+					if req, rErr := http.NewRequest("POST", targetURL, bytes.NewReader(b)); rErr == nil {
+						req.Header.Set("Content-Type", "application/json")
+						if resp, err := client.Do(req); err == nil {
+							_ = resp.Body.Close()
+						}
+					}
+				}(hookURL, payload)
+				continue
+			}
+			outText := act.Text
+			if act.Type == "razorpay_link" && act.PaymentReq != nil {
+				reqCopy := *act.PaymentReq
+				reqCopy.CallbackBase = strings.TrimSpace(frontendURL)
+				if reqCopy.CallbackBase == "" {
+					reqCopy.CallbackBase = "https://whape.5araang.in"
+				}
+				if orderRec, pErr := m.CreateMerchantPaymentLink(uid, reqCopy); pErr == nil {
+					amtStr := strings.TrimSuffix(fmt.Sprintf("%.2f", orderRec.AmountINR), ".00")
+					promptLine := strings.TrimSpace(reqCopy.PromptMessage)
+					if promptLine == "" {
+						promptLine = fmt.Sprintf("Complete your payment securely for *%s*:", orderRec.Description)
+					}
+					outText = fmt.Sprintf("%s\n\n*Order ID:* %s\n*Amount:* ₹%s\n*Item:* %s\n*Pay Now:* %s",
+						promptLine, orderRec.ID, amtStr, orderRec.Description, orderRec.PaymentURL)
+				}
+			} else if act.Type == "ai_reply" {
+				if !isProPlan {
+					continue
+				}
+				aiRes, aiErr := m.GenerateAIReply(uid, incomingText, history, act.AIPrompt, serverKeys, true)
+				if aiErr != nil || strings.TrimSpace(aiRes.Reply) == "" {
+					continue
+				}
+				outText = aiRes.Reply
+			}
+			if (act.Type == "reply" || act.Type == "ai_reply" || act.Type == "razorpay_link") && strings.TrimSpace(outText) != "" {
+				var tgBtns []TelegramButton
+				if act.MetaPayload != nil {
+					for _, b := range act.MetaPayload.Buttons {
+						tgBtns = append(tgBtns, TelegramButton{Label: b.Title, Type: "reply", Value: b.ID})
+					}
+					for _, it := range act.MetaPayload.ListItems {
+						if len(tgBtns) >= 8 {
+							break
+						}
+						tgBtns = append(tgBtns, TelegramButton{Label: it.ID + ". " + it.Title, Type: "reply", Value: it.ID})
+					}
+				}
+				if sErr := sendTelegramText(tok, chatID, outText, tgBtns, businessConnID); sErr == nil {
+					_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "auto", outText)
+					m.incrementTelegramStats(uid, "")
+					log.Printf("[TG %s] Executed unified '%s' (%s) -> %s", uid, matchedFlow, act.Type, chatID)
+				}
+			}
+		}
+		return
+	}
+
+	// 2b. Match Telegram-specific bot rules (Pro / existing rules)
 	var matched *TelegramRule
 	for i := range cfg.Rules {
 		if matchesTGRule(cfg.Rules[i], incomingText) {
@@ -904,9 +1008,8 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 		}
 		replyOut := matched.ReplyText
 		if matched.ReplyMode == "ai" {
-			if aiRes, aiErr := m.GenerateAIReply(uid, incomingText, nil, matched.ReplyText, serverKeys, false); aiErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
+			if aiRes, aiErr := m.GenerateAIReply(uid, incomingText, history, matched.ReplyText, serverKeys, true); aiErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
 				replyOut = aiRes.Reply
-				m.RecordAIBillCharge(uid, "telegram", clipText(incomingText, 60), serverKeys.EffectivePrice())
 			}
 		}
 		if strings.TrimSpace(replyOut) != "" {
@@ -914,12 +1017,27 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 				log.Printf("[TG %s] rule reply failed: %v", uid, sErr)
 				return
 			}
+			_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "auto", replyOut)
 			m.incrementTelegramStats(uid, matched.ID)
 		}
 		return
 	}
 
-	// 3. Smart AI Agent with Live VPS JSON Record Tools (handles infinite unique user cases: expenses like "- 20 food", bookings, cancellations, totals, FAQs!)
+	// 3. Unified Wapp AI Fallback for Pro users (uses BUSINESS.md, System Prompt Modules, FAQs, Catalog & exact tier billing!)
+	if isProPlan {
+		if aiCfg, aiErr := m.GetAIConfig(uid); aiErr == nil && aiCfg.Enabled {
+			if aiRes, gErr := m.GenerateAIReply(uid, incomingText, history, "", serverKeys, true); gErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
+				if sErr := sendTelegramText(tok, chatID, aiRes.Reply, nil, businessConnID); sErr == nil {
+					_, _, _ = m.AppendChatMessageWithJID(uid, tgChatKey, tgHandle, tgDisplayName, "auto", aiRes.Reply)
+					m.incrementTelegramStats(uid, "")
+					log.Printf("[TG %s] Wapp AI replied (%s) -> %s", uid, aiRes.Model, chatID)
+					return
+				}
+			}
+		}
+	}
+
+	// 4. Legacy Smart AI Agent with Live VPS JSON Record Tools
 	if cfg.AIAutoReplyEnabled {
 		m.runTelegramSmartAIAgent(uid, cfg, chatID, username, firstName, incomingText, tok, businessConnID, serverKeys, googleClientID, googleClientSecret)
 	}

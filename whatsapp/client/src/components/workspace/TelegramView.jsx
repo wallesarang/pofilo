@@ -44,7 +44,7 @@ const EMPTY_RULE = {
   enabled: true
 };
 
-export default function TelegramView({ showToast }) {
+export default function TelegramView({ isPro = false, onNavigate, onOpenUpgrade, showToast }) {
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState('rules'); // 'rules' | 'broadcast' | 'subscribers'
   const [tg, setTg] = useState({
@@ -306,6 +306,51 @@ export default function TelegramView({ showToast }) {
 
   return (
     <div className="w-full space-y-5 pb-8">
+      {/* UNIFIED WHATSAPP + TELEGRAM AUTOMATION & WAPP AI BANNER */}
+      <div className="bg-[#FAF9F6] border border-[#EAE8E1] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-[#171614]">
+              Combined with WhatsApp Automations &amp; Wapp AI
+            </span>
+            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#EDF9F2] text-[#128C4A] border border-[#CBEFD9]">
+              WA + TG Unified
+            </span>
+          </div>
+          <p className="text-[11.5px] text-[#66635B]">
+            Your visual flows, Wapp AI, BUSINESS.md, Google Sheets &amp; Home analytics work across both WhatsApp and Telegram automatically.{' '}
+            {!isPro && (
+              <button
+                type="button"
+                onClick={() => onOpenUpgrade && onOpenUpgrade('pro')}
+                className="text-[#128C4A] font-semibold hover:underline cursor-pointer"
+              >
+                Upgrade to Pro
+              </button>
+            )}
+            {!isPro ? ' to split WhatsApp-only or Telegram-only flows.' : 'Pro unlocked: split WA-only or TG-only flows anytime in Automations.'}
+          </p>
+        </div>
+        {onNavigate && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('automations')}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#EDF9F2] border border-[#DEDCD4] text-xs font-semibold text-[#171614] cursor-pointer"
+            >
+              Open Automations
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('ai')}
+              className="px-3 py-1.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs font-semibold cursor-pointer"
+            >
+              Open Wapp AI
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* TOP BAR */}
       <div className="bg-white border border-[#DEDCD4] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">

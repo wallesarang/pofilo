@@ -1528,7 +1528,16 @@ export default function App() {
                   )}
 
                   {wsSubTab === 'telegram' && (
-                    <TelegramView key={`tg-${copilotTick}`} showToast={showToast} />
+                    <TelegramView
+                      key={`tg-${copilotTick}`}
+                      isPro={isPro}
+                      onNavigate={(tab, subId = '') => setWsSubTab(tab, subId)}
+                      onOpenUpgrade={(plan = 'pro') => {
+                        setSelectedUpgradePlan(plan);
+                        setIsUpgradeModalOpen(true);
+                      }}
+                      showToast={showToast}
+                    />
                   )}
 
                   {wsSubTab === 'api' && (

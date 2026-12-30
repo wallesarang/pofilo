@@ -379,3 +379,53 @@ func TestProDailyBusinessLearningAndReadmeUpdate(t *testing.T) {
 		t.Fatalf("expected exactly 1 daily learning block in BUSINESS.md, got %d", strings.Count(readme2, dailyLearnBlockStart))
 	}
 }
+
+func TestUnifiedChannelScopingWhatsAppAndTelegram(t *testing.T) {
+	mgr := NewManager(t.TempDir())
+	uid := "omni_user"
+
+	// Combined flow ("both" default) runs on BOTH WhatsApp and Telegram
+	_, err := mgr.SaveAutomation(uid, Automation{
+		ID:          "auto_both",
+		Name:        "Combined Support",
+		Channels:    "both",
+		TriggerType: "keyword",
+		Keywords:    []string{"help"},
+		MatchMode:   "contains",
+		Enabled:     true,
+		Steps: []FlowStep{
+			{ID: "s1", Type: "reply", Title: "Reply", Config: map[string]any{"text": "Combined help reply!"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveAutomation both failed: %v", err)
+	}
+	// Pro Telegram-only flow runs ONLY on Telegram
+	_, err = mgr.SaveAutomation(uid, Automation{
+		ID:          "auto_tg",
+		Name:        "Telegram VIP",
+		Channels:    "telegram",
+		TriggerType: "keyword",
+		Keywords:    []string{"tgvip"},
+		MatchMode:   "contains",
+		Enabled:     true,
+		Steps: []FlowStep{
+			{ID: "s2", Type: "reply", Title: "TG Reply", Config: map[string]any{"text": "Telegram-only VIP!"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveAutomation tg failed: %v", err)
+	}
+
+	waActs, _ := mgr.RunIncomingWorkflowForChannel(uid, "whatsapp", "9199@s.whatsapp.net", "9199", "Sam", "help", false)
+	tgActs, _ := mgr.RunIncomingWorkflowForChannel(uid, "telegram", "tg:12345", "@sam", "Sam", "help", false)
+	if len(waActs) != 1 || len(tgActs) != 1 || !strings.Contains(tgActs[0].Text, "Combined help reply!") {
+		t.Fatalf("expected combined flow to trigger on both WA and TG: wa=%+v tg=%+v", waActs, tgActs)
+	}
+
+	waBlocked, _ := mgr.RunIncomingWorkflowForChannel(uid, "whatsapp", "9199@s.whatsapp.net", "9199", "Sam", "tgvip", false)
+	tgAllowed, _ := mgr.RunIncomingWorkflowForChannel(uid, "telegram", "tg:12345", "@sam", "Sam", "tgvip", false)
+	if len(waBlocked) != 0 || len(tgAllowed) != 1 {
+		t.Fatalf("expected telegram-only flow to skip WA and trigger TG: wa=%+v tg=%+v", waBlocked, tgAllowed)
+	}
+}

@@ -225,11 +225,28 @@ func matchListOption(input string, opts []ListMenuOption) (ListMenuOption, bool)
 	return ListMenuOption{}, false
 }
 
-// RunIncomingWorkflow evaluates either:
-// (A) An active waiting FlowSession (e.g., customer just answered a 1-2-3-4 List Menu, Booking, or Question prompt!), OR
-// (B) A matching enabled Automation / Catalog Product / Welcome Message.
-// It supports both linear Steps[] and full n8n graph Edges[] branching.
+func automationAllowsChannel(a Automation, channel string) bool {
+	target := strings.ToLower(strings.TrimSpace(channel))
+	if target == "" || target == "both" {
+		return true
+	}
+	scope := strings.ToLower(strings.TrimSpace(a.Channels))
+	if scope == "" || scope == "both" {
+		return true
+	}
+	return scope == target
+}
+
+// RunIncomingWorkflow evaluates incoming WhatsApp messages (wrapper around channel-aware runner).
 func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incomingText string, isNewContact bool) ([]ExecutionAction, string) {
+	return m.RunIncomingWorkflowForChannel(rawUID, "whatsapp", chatKey, phone, pushName, incomingText, isNewContact)
+}
+
+// RunIncomingWorkflowForChannel evaluates either:
+// (A) An active waiting FlowSession (e.g., customer just answered a 1-2-3-4 List Menu, Booking, or Question prompt!), OR
+// (B) A matching enabled Automation scoped to this channel ("both" or exact channel) / Catalog Product / Welcome Message.
+// It supports both linear Steps[] and full graph Edges[] branching across WhatsApp and Telegram seamlessly.
+func (m *Manager) RunIncomingWorkflowForChannel(rawUID, channel, chatKey, phone, pushName, incomingText string, isNewContact bool) ([]ExecutionAction, string) {
 	uid, dir, err := m.userDir(rawUID)
 	if err != nil {
 		return nil, ""
@@ -1544,7 +1561,7 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 	if sess, exists := sessions[chatKey]; exists {
 		var matchedAuto *Automation
 		for i := range autos {
-			if autos[i].ID == sess.AutomationID && autos[i].Enabled {
+			if autos[i].ID == sess.AutomationID && autos[i].Enabled && automationAllowsChannel(autos[i], channel) {
 				matchedAuto = &autos[i]
 				break
 			}
@@ -1669,7 +1686,7 @@ func (m *Manager) RunIncomingWorkflow(rawUID, chatKey, phone, pushName, incoming
 	var anyFallbackAuto *Automation
 	for i := range autos {
 		a := &autos[i]
-		if !a.Enabled {
+		if !a.Enabled || !automationAllowsChannel(*a, channel) {
 			continue
 		}
 		if a.TriggerType == "welcome" {

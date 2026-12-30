@@ -2326,12 +2326,27 @@ func main() {
 	}))
 
 	mux.HandleFunc("POST /api/workspace/automations", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
 		var body workspace.Automation
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON"})
 			return
 		}
-		saved, err := wsMgr.SaveAutomation(fmt.Sprint(c["id"]), body)
+		ch := strings.ToLower(strings.TrimSpace(body.Channels))
+		if ch == "whatsapp" || ch == "telegram" {
+			stats, sErr := database.GetUserStats(uid, hasAnyWhatsApp(uid))
+			if sErr != nil || stats == nil || !strings.EqualFold(stats.Profile.Plan, "pro") {
+				writeJSON(w, 403, map[string]any{
+					"success": false,
+					"code":    "PRO_REQUIRED",
+					"error":   "Separate WhatsApp-only or Telegram-only automations require the Pro plan (₹299/mo). Standard plans run automations combined across both WhatsApp & Telegram.",
+				})
+				return
+			}
+		} else {
+			body.Channels = "both"
+		}
+		saved, err := wsMgr.SaveAutomation(uid, body)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
 			return
@@ -3554,7 +3569,11 @@ code{background:#F5F4EF;padding:2px 6px;border-radius:6px;font-size:12px;}</styl
 		}
 		w.WriteHeader(200)
 		_, _ = w.Write([]byte(`{"ok":true}`))
-		go wsMgr.ProcessTelegramWebhook(uid, raw, cfg.JwtSecret, serverAIKeys, cfg.GoogleClientID, cfg.GoogleClientSecret)
+		go func(u string, body []byte) {
+			st, _ := database.GetUserStats(u, hasAnyWhatsApp(u))
+			isPro := st != nil && strings.EqualFold(st.Profile.Plan, "pro")
+			wsMgr.ProcessTelegramWebhook(u, body, cfg.JwtSecret, serverAIKeys, cfg.GoogleClientID, cfg.GoogleClientSecret, isPro, cfg.FrontendURL)
+		}(uid, raw)
 	})
 
 	// ---------------- ADMIN ROUTES (/api/admin) ----------------
