@@ -9,7 +9,17 @@ import {
   CheckCircle2,
   LogOut,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  Database,
+  Table2,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Activity,
+  FlaskConical,
+  ShieldCheck,
+  Trash2,
+  Server
 } from 'lucide-react';
 import {
   fetchWorkspaceConnectors,
@@ -17,7 +27,10 @@ import {
   testGoogleSheetConnector,
   getGoogleSheetsAuthUrl,
   createOrganizedGoogleSheet,
-  disconnectGoogleSheets
+  disconnectGoogleSheets,
+  saveDatabaseConnector,
+  testDatabaseConnector,
+  disconnectDatabaseConnector
 } from '../../lib/workspaceApi';
 
 function GoogleLogo({ className = 'w-4 h-4' }) {
@@ -31,7 +44,6 @@ function GoogleLogo({ className = 'w-4 h-4' }) {
   );
 }
 
-// Original Google Sheets Logo SVG
 function GoogleSheetsLogo({ className = 'w-8 h-8' }) {
   return (
     <svg className={className} viewBox="0 0 48 48" aria-hidden="true">
@@ -49,6 +61,103 @@ function GoogleSheetsLogo({ className = 'w-8 h-8' }) {
   );
 }
 
+function SupabaseLogo({ className = 'w-5 h-5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M13.5 21.4c-.5.6-1.5.3-1.5-.5v-7.4h7.4c1 0 1.6 1.1 1 1.9l-6.9 6z" fill="#3ECF8E" />
+      <path d="M10.5 2.6c.5-.6 1.5-.3 1.5.5v7.4H4.6c-1 0-1.6-1.1-1-1.9l6.9-6z" fill="#1F9E67" />
+    </svg>
+  );
+}
+
+function CloudflareLogo({ className = 'w-5 h-5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M17.6 16.5H6.8a3.3 3.3 0 0 1-.4-6.58 4.8 4.8 0 0 1 9.18-1.15A3.6 3.6 0 0 1 17.6 16.5z"
+        fill="#F38020"
+      />
+      <path d="M18.2 12.3a2.6 2.6 0 0 1 2.5 2.6c0 1.4-1.1 2.6-2.5 2.6h-1.2" stroke="#FAAE40" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NeonLogo({ className = 'w-5 h-5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4.5" fill="#0B1F1A" />
+      <path d="M7.5 16.5V7.5L14 14.5V7.5h2.5v9L10 9.5v7H7.5z" fill="#00E599" />
+    </svg>
+  );
+}
+
+const DB_PROVIDERS = [
+  {
+    id: 'supabase',
+    name: 'Supabase',
+    badge: 'Active Testing',
+    tagline: 'Postgres REST API & automatic table discovery',
+    urlLabel: 'Supabase Project URL',
+    urlPlaceholder: 'https://your-project-ref.supabase.co',
+    keyLabel: 'Supabase API Key (Secret)',
+    keyPlaceholder: 'eyJhbGciOi... or sb_secret_...',
+    pwLabel: 'Database Password (Secret)',
+    pwPlaceholder: 'Optional Postgres password',
+    Logo: SupabaseLogo,
+    accentBg: 'bg-[#EDF9F2]',
+    accentBorder: 'border-[#CBEFD9]',
+    accentText: 'text-[#128C4A]'
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare',
+    badge: 'Early Access',
+    tagline: 'Inspect API token & available D1, KV, R2 & Workers',
+    urlLabel: 'Cloudflare Endpoint / Account URL (Optional)',
+    urlPlaceholder: 'https://api.cloudflare.com/client/v4/accounts/your-account-id',
+    keyLabel: 'Cloudflare API Token (Secret)',
+    keyPlaceholder: 'Your Cloudflare API token',
+    pwLabel: 'Database Secret / Password (Optional)',
+    pwPlaceholder: 'Optional D1 / Worker secret',
+    Logo: CloudflareLogo,
+    accentBg: 'bg-orange-50',
+    accentBorder: 'border-orange-200',
+    accentText: 'text-orange-700'
+  },
+  {
+    id: 'neon',
+    name: 'Neon DB',
+    badge: 'Early Access',
+    tagline: 'Serverless Postgres URL & Neon API status check',
+    urlLabel: 'Neon Database URL / Endpoint',
+    urlPlaceholder: 'postgres://user:pass@ep-xxxx.aws.neon.tech/neondb',
+    keyLabel: 'Neon API Key (Secret)',
+    keyPlaceholder: 'napi_... (for project & status inspection)',
+    pwLabel: 'Database Password (Secret)',
+    pwPlaceholder: 'Neon role password',
+    Logo: NeonLogo,
+    accentBg: 'bg-emerald-50',
+    accentBorder: 'border-emerald-200',
+    accentText: 'text-emerald-800'
+  }
+];
+
+const TABLE_SLOTS = [
+  { key: 'leads', label: 'Leads Table', hint: 'Incoming contacts & inquiries' },
+  { key: 'bookings', label: 'Bookings Table', hint: 'Slots & appointments' },
+  { key: 'orders', label: 'Orders Table', hint: 'Payments & store orders' },
+  { key: 'messages', label: 'Messages Table', hint: 'Automation & chat logs' },
+  { key: 'catalog', label: 'Catalog Table', hint: 'Products & pricing items' }
+];
+
+const DEFAULT_TABLES = {
+  leads: 'leads',
+  bookings: 'bookings',
+  orders: 'orders',
+  messages: 'messages',
+  catalog: 'products'
+};
+
 export default function ConnectorsView({ workspace, showToast }) {
   const [loading, setLoading] = useState(true);
   const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState(true);
@@ -62,15 +171,31 @@ export default function ConnectorsView({ workspace, showToast }) {
   const [sheetSuccess, setSheetSuccess] = useState(null);
   const autoProvisionedRef = useRef(false);
 
-  const defaultSheetTitle = workspace?.profile?.businessName && workspace.profile.businessName !== 'My Business'
-    ? `${workspace.profile.businessName} — Whape Sheet`
-    : 'Whape Business Sheet';
+  // Database Connector state (ONLY Supabase, Cloudflare, Neon DB)
+  const [activeDb, setActiveDb] = useState('supabase');
+  const [dbForms, setDbForms] = useState({
+    supabase: { url: '', accountId: '', apiKey: '', password: '', tables: { ...DEFAULT_TABLES } },
+    cloudflare: { url: '', accountId: '', apiKey: '', password: '', tables: { ...DEFAULT_TABLES } },
+    neon: { url: '', accountId: '', apiKey: '', password: '', tables: { ...DEFAULT_TABLES } }
+  });
+  const [showKey, setShowKey] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [savingDb, setSavingDb] = useState(false);
+  const [testingDb, setTestingDb] = useState(false);
+  const [disconnectingDb, setDisconnectingDb] = useState(false);
+  const [dbNotice, setDbNotice] = useState(null); // { type: 'ok' | 'err', text: string }
+
+  const defaultSheetTitle =
+    workspace?.profile?.businessName &&
+    workspace.profile.businessName !== 'My Business' &&
+    workspace.profile.businessName !== 'Untitled'
+      ? `${workspace.profile.businessName} — Whape Sheet`
+      : 'Whape Business Sheet';
 
   const [connectors, setConnectors] = useState({
     googleSheet: {
       connected: false,
       googleConnected: false,
-      googleEmail: '',
       spreadsheetId: '',
       spreadsheetUrl: '',
       sheetName: defaultSheetTitle,
@@ -85,8 +210,40 @@ export default function ConnectorsView({ workspace, showToast }) {
       notifyBookings: true,
       notifyQuestions: true,
       notifyHandover: true
+    },
+    databases: {
+      supabase: { provider: 'supabase', status: 'unconfigured', tables: { ...DEFAULT_TABLES } },
+      cloudflare: { provider: 'cloudflare', status: 'unconfigured', tables: { ...DEFAULT_TABLES } },
+      neon: { provider: 'neon', status: 'unconfigured', tables: { ...DEFAULT_TABLES } }
     }
   });
+
+  const syncDbFormsFromConfig = useCallback((dbs) => {
+    if (!dbs) return;
+    setDbForms((prev) => ({
+      supabase: {
+        url: dbs.supabase?.url || prev.supabase.url || '',
+        accountId: '',
+        apiKey: '',
+        password: '',
+        tables: { ...DEFAULT_TABLES, ...(dbs.supabase?.tables || {}) }
+      },
+      cloudflare: {
+        url: dbs.cloudflare?.url || prev.cloudflare.url || '',
+        accountId: dbs.cloudflare?.accountId || prev.cloudflare.accountId || '',
+        apiKey: '',
+        password: '',
+        tables: { ...DEFAULT_TABLES, ...(dbs.cloudflare?.tables || {}) }
+      },
+      neon: {
+        url: dbs.neon?.url || prev.neon.url || '',
+        accountId: '',
+        apiKey: '',
+        password: '',
+        tables: { ...DEFAULT_TABLES, ...(dbs.neon?.tables || {}) }
+      }
+    }));
+  }, []);
 
   const provisionSheetIfNeeded = useCallback(async (gsCfg) => {
     if (!gsCfg?.googleConnected || gsCfg?.spreadsheetId || autoProvisionedRef.current) return;
@@ -109,6 +266,9 @@ export default function ConnectorsView({ workspace, showToast }) {
     const cRes = await fetchWorkspaceConnectors();
     if (cRes.success && cRes.connectors) {
       setConnectors(cRes.connectors);
+      if (cRes.connectors.databases) {
+        syncDbFormsFromConfig(cRes.connectors.databases);
+      }
       setGoogleOAuthConfigured(Boolean(cRes.googleOAuthConfigured));
       if (cRes.googleRedirectUri) setGoogleRedirectUri(cRes.googleRedirectUri);
       if (cRes.connectors.googleSheet?.googleConnected && !cRes.connectors.googleSheet?.spreadsheetId) {
@@ -116,13 +276,12 @@ export default function ConnectorsView({ workspace, showToast }) {
       }
     }
     setLoading(false);
-  }, [provisionSheetIfNeeded]);
+  }, [provisionSheetIfNeeded, syncDbFormsFromConfig]);
 
   useEffect(() => {
     loadConnectors();
   }, [loadConnectors]);
 
-  // Listen for Google OAuth popup completion
   useEffect(() => {
     const onMessage = (event) => {
       const data = event?.data;
@@ -130,7 +289,7 @@ export default function ConnectorsView({ workspace, showToast }) {
       setConnectingGoogle(false);
       if (data.success) {
         setSheetError(null);
-        setSheetSuccess(`Connected ${data.email ? `(${data.email}) ` : ''}— your Google Sheet is ready.`);
+        setSheetSuccess('Connected — your Google Sheet is ready.');
         autoProvisionedRef.current = false;
         loadConnectors();
         if (showToast) showToast('Google Sheets connected!');
@@ -142,13 +301,12 @@ export default function ConnectorsView({ workspace, showToast }) {
     return () => window.removeEventListener('message', onMessage);
   }, [loadConnectors, showToast]);
 
-  // Handle same-tab redirect fallback (?google=connected)
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const g = params.get('google');
       if (g === 'connected') {
-        setSheetSuccess('Google account connected — your Google Sheet is ready.');
+        setSheetSuccess('Connected — your Google Sheet is ready.');
         if (showToast) showToast('Google Sheets connected!');
         autoProvisionedRef.current = false;
         loadConnectors();
@@ -170,7 +328,6 @@ export default function ConnectorsView({ workspace, showToast }) {
       setSheetError(res.error || 'Could not start Google sign-in.');
       return;
     }
-
     const w = 520;
     const h = 640;
     const left = Math.max(0, (window.screen.width - w) / 2);
@@ -180,12 +337,10 @@ export default function ConnectorsView({ workspace, showToast }) {
       'whape_google_oauth',
       `width=${w},height=${h},left=${left},top=${top},noopener=no`
     );
-
     if (!popup) {
       window.location.href = res.authUrl;
       return;
     }
-
     const timer = setInterval(() => {
       if (popup.closed) {
         clearInterval(timer);
@@ -201,7 +356,7 @@ export default function ConnectorsView({ workspace, showToast }) {
   };
 
   const handleDisconnectGoogle = async () => {
-    if (!confirm('Disconnect Google Sheets from Whape? Your spreadsheet and data will stay untouched in your Google Drive.')) return;
+    if (!confirm('Disconnect Google Sheets from Whape? Your spreadsheet stays untouched in Google Drive.')) return;
     setDisconnectingGoogle(true);
     setSheetError(null);
     setSheetSuccess(null);
@@ -231,6 +386,77 @@ export default function ConnectorsView({ workspace, showToast }) {
     }
   };
 
+  const handleSaveDb = async (e, runTestAfter = false) => {
+    if (e) e.preventDefault();
+    const form = dbForms[activeDb];
+    setSavingDb(true);
+    setDbNotice(null);
+    const res = await saveDatabaseConnector(activeDb, {
+      url: form.url.trim(),
+      accountId: activeDb === 'cloudflare' ? form.accountId.trim() : '',
+      apiKey: form.apiKey.trim(),
+      password: form.password.trim(),
+      enabled: true,
+      tables: form.tables
+    });
+    setSavingDb(false);
+    if (!res.success) {
+      setDbNotice({ type: 'err', text: res.error || 'Could not save database credentials.' });
+      return;
+    }
+    if (res.databases) {
+      setConnectors((prev) => ({ ...prev, databases: res.databases }));
+      syncDbFormsFromConfig(res.databases);
+    }
+    if (runTestAfter) {
+      await handleTestDb();
+    } else {
+      setDbNotice({ type: 'ok', text: 'Credentials & table assignments saved securely.' });
+      if (showToast) showToast('Database connector saved');
+    }
+  };
+
+  const handleTestDb = async () => {
+    setTestingDb(true);
+    setDbNotice(null);
+    const res = await testDatabaseConnector(activeDb);
+    setTestingDb(false);
+    if (res.databases) {
+      setConnectors((prev) => ({ ...prev, databases: res.databases }));
+    }
+    if (res.success) {
+      setDbNotice({
+        type: 'ok',
+        text: res.database?.statusMessage || 'Database connected and reachable.'
+      });
+      if (showToast) showToast('Database status verified!');
+    } else {
+      setDbNotice({
+        type: 'err',
+        text: res.error || res.database?.statusMessage || 'Could not reach database.'
+      });
+    }
+  };
+
+  const handleDisconnectDb = async () => {
+    if (!confirm(`Disconnect ${activeDb.toUpperCase()} and clear saved secret credentials?`)) return;
+    setDisconnectingDb(true);
+    setDbNotice(null);
+    const res = await disconnectDatabaseConnector(activeDb);
+    setDisconnectingDb(false);
+    if (res.success && res.databases) {
+      setConnectors((prev) => ({ ...prev, databases: res.databases }));
+      setDbForms((prev) => ({
+        ...prev,
+        [activeDb]: { url: '', accountId: '', apiKey: '', password: '', tables: { ...DEFAULT_TABLES } }
+      }));
+      setDbNotice({ type: 'ok', text: 'Database disconnected and credentials removed.' });
+      if (showToast) showToast('Database disconnected');
+    } else {
+      setDbNotice({ type: 'err', text: res.error || 'Could not disconnect database.' });
+    }
+  };
+
   const handleSaveAlerts = async (e) => {
     if (e) e.preventDefault();
     setSavingAlerts(true);
@@ -247,7 +473,7 @@ export default function ConnectorsView({ workspace, showToast }) {
     setSavingAlerts(false);
     if (res.success && res.connectors) {
       setConnectors(res.connectors);
-      if (showToast) showToast('Owner alerts saved');
+      if (showToast) showToast('WhatsApp alerts saved');
     } else if (showToast) {
       showToast(res.error || 'Could not save alerts');
     }
@@ -262,23 +488,41 @@ export default function ConnectorsView({ workspace, showToast }) {
   }
 
   const gs = connectors.googleSheet;
-  const isConnected = Boolean(gs.googleConnected && gs.spreadsheetId);
+  const isSheetConnected = Boolean(gs.googleConnected && gs.spreadsheetId);
+  const currentMeta = DB_PROVIDERS.find((p) => p.id === activeDb) || DB_PROVIDERS[0];
+  const currentDbCfg = connectors.databases?.[activeDb] || {
+    provider: activeDb,
+    status: 'unconfigured',
+    tables: { ...DEFAULT_TABLES }
+  };
+  const currentDbForm = dbForms[activeDb];
+  const ActiveLogo = currentMeta.Logo;
 
   return (
-    <div className="w-full max-w-4xl space-y-5 pb-10">
-      {/* 1. GOOGLE SHEETS (1-CLICK AUTO-SETUP) */}
+    <div className="w-full max-w-5xl space-y-6 pb-12">
+      {/* SINGLE-WORD PAGE TITLE */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#171614]">Connectors</h1>
+          <p className="text-xs text-[#66635B] mt-0.5">
+            Connect Google Sheets or Early Access testing databases (Supabase, Cloudflare, Neon DB) and assign tables.
+          </p>
+        </div>
+      </div>
+
+      {/* 1. GOOGLE SHEETS CONNECTOR */}
       <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden shadow-2xs">
-        <div className="p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] border border-[#DCEFE4] flex items-center justify-center shrink-0">
               <GoogleSheetsLogo className="w-8 h-8" />
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-lg font-semibold text-[#171614] tracking-tight">
+                <h2 className="text-base font-semibold text-[#171614] tracking-tight">
                   Google Sheets
                 </h2>
-                {isConnected ? (
+                {isSheetConnected ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EDF9F2] text-[#128C4A] border border-[#CBEFD9]">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#128C4A]" />
                     Connected
@@ -290,20 +534,19 @@ export default function ConnectorsView({ workspace, showToast }) {
                   </span>
                 ) : null}
               </div>
-              <p className="text-xs sm:text-[13px] text-[#66635B] max-w-xl leading-relaxed">
-                Connect your Google account once — Whape automatically creates and organizes your Google Sheet for all automations, client details, and media.
+              <p className="text-xs text-[#66635B] max-w-xl leading-relaxed">
+                Connect once — Whape automatically creates and organizes your Google Sheet for automations, leads, bookings, and media.
               </p>
             </div>
           </div>
 
-          {/* Primary Action */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {!gs.googleConnected ? (
               <button
                 type="button"
                 disabled={connectingGoogle}
                 onClick={handleConnectGoogle}
-                className="px-5 py-3 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
+                className="px-5 py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs font-semibold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {connectingGoogle ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -314,7 +557,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                 )}
                 <span>{connectingGoogle ? 'Connecting...' : 'Connect Google Sheets'}</span>
               </button>
-            ) : isConnected ? (
+            ) : isSheetConnected ? (
               <>
                 {gs.spreadsheetUrl && (
                   <a
@@ -323,7 +566,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                     rel="noopener noreferrer"
                     className="px-4 py-2.5 rounded-xl bg-[#0F9D58] hover:bg-[#0B8043] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <span>Open Google Sheet</span>
+                    <span>Open Sheet</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
@@ -340,7 +583,7 @@ export default function ConnectorsView({ workspace, showToast }) {
                   type="button"
                   disabled={disconnectingGoogle}
                   onClick={handleDisconnectGoogle}
-                  title="Disconnect Google account"
+                  title="Disconnect Google Sheets"
                   className="p-2.5 rounded-xl text-[#7D7A72] hover:text-red-600 hover:bg-red-50 border border-[#DEDCD4] hover:border-red-200 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
@@ -360,17 +603,11 @@ export default function ConnectorsView({ workspace, showToast }) {
           </div>
         </div>
 
-        {/* Connected Account Bar */}
         {gs.googleConnected && (
           <div className="px-6 py-3 bg-[#FAF9F6] border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2">
               <GoogleSheetsLogo className="w-4 h-4 shrink-0" />
               <span className="font-semibold text-[#171614]">{gs.sheetName || defaultSheetTitle}</span>
-              {gs.googleEmail && (
-                <span className="text-[#66635B] font-mono text-[11px] bg-white px-2.5 py-0.5 rounded-md border border-[#E6E3DA]">
-                  {gs.googleEmail}
-                </span>
-              )}
             </div>
             <span className="text-[11px] text-[#66635B] inline-flex items-center gap-1.5">
               <Sparkles className="w-3 h-3 text-[#0F9D58]" />
@@ -379,7 +616,6 @@ export default function ConnectorsView({ workspace, showToast }) {
           </div>
         )}
 
-        {/* Inline notices only when needed */}
         {((!googleOAuthConfigured && !gs.googleConnected) || sheetSuccess || sheetError || gs.lastSyncError) && (
           <div className="px-6 pb-5 pt-3 border-t border-[#EFECE4] space-y-2.5">
             {!googleOAuthConfigured && !gs.googleConnected && (
@@ -387,14 +623,12 @@ export default function ConnectorsView({ workspace, showToast }) {
                 Server setup pending: add <code className="font-mono">GOOGLE_OAUTH_CLIENT_ID</code> &amp; <code className="font-mono">GOOGLE_OAUTH_CLIENT_SECRET</code> to VPS <code className="font-mono">.env</code> (redirect: <code className="font-mono">{googleRedirectUri || 'https://wapi.5araang.in/api/workspace/connectors/google/callback'}</code>).
               </div>
             )}
-
             {sheetSuccess && (
               <div className="p-3 rounded-xl bg-[#EDF9F2] border border-[#CBEFD9] text-xs text-[#128C4A] flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{sheetSuccess}</span>
               </div>
             )}
-
             {(sheetError || gs.lastSyncError) && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -405,7 +639,435 @@ export default function ConnectorsView({ workspace, showToast }) {
         )}
       </div>
 
-      {/* 2. COMPACT OWNER ALERTS */}
+      {/* 2. DATABASE CONNECTORS (EARLY ACCESS · TESTING ONLY — SUPABASE, CLOUDFLARE, NEON DB) */}
+      <div className="bg-white border border-[#DEDCD4] rounded-2xl overflow-hidden shadow-2xs">
+        <div className="p-6 border-b border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#FAF9F6] border border-[#E6E3DA] flex items-center justify-center shrink-0 text-[#171614]">
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-semibold text-[#171614] tracking-tight">
+                  Database Connectors
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  <FlaskConical className="w-3 h-3" />
+                  Early Access · Testing Only
+                </span>
+              </div>
+              <p className="text-xs text-[#66635B] mt-0.5">
+                Supported databases: <strong>Supabase</strong>, <strong>Cloudflare</strong>, and <strong>Neon DB</strong> only. Not enabled for production workloads — currently for testing, status checks, and table assignment (Supabase recommended first).
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Supported Database Cards */}
+        <div className="p-6 pb-0 grid grid-cols-1 md:grid-cols-3 gap-3">
+          {DB_PROVIDERS.map((p) => {
+            const cfg = connectors.databases?.[p.id];
+            const isSelected = activeDb === p.id;
+            const isLive = Boolean(cfg?.connected);
+            const Icon = p.Logo;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setActiveDb(p.id);
+                  setDbNotice(null);
+                  setShowKey(false);
+                  setShowPassword(false);
+                }}
+                className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#171614] text-white border-[#171614] shadow-xs'
+                    : 'bg-[#FAF9F6] hover:bg-white text-[#171614] border-[#E6E3DA]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${isSelected ? 'bg-white/10' : 'bg-white border border-[#E6E3DA]'}`}>
+                      <Icon className="w-4.5 h-4.5" />
+                    </span>
+                    <span className="text-sm font-semibold">{p.name}</span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      isLive
+                        ? 'bg-[#EDF9F2] text-[#128C4A] border-[#CBEFD9]'
+                        : isSelected
+                          ? 'bg-white/10 text-amber-300 border-white/15'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {isLive ? 'Connected' : p.badge}
+                  </span>
+                </div>
+                <p className={`text-[11.5px] leading-snug ${isSelected ? 'text-white/75' : 'text-[#66635B]'}`}>
+                  {p.tagline}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Database Config + Status + Table Mapping Panel */}
+        <form onSubmit={(e) => handleSaveDb(e, false)} className="p-6 space-y-5">
+          {/* Live Status Banner */}
+          <div className="rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className={`w-9 h-9 rounded-xl ${currentMeta.accentBg} border ${currentMeta.accentBorder} flex items-center justify-center shrink-0`}>
+                <ActiveLogo className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-semibold text-[#171614]">{currentMeta.name} Status</span>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${
+                      currentDbCfg.connected
+                        ? 'bg-[#EDF9F2] text-[#128C4A] border-[#CBEFD9]'
+                        : currentDbCfg.status === 'error'
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : 'bg-white text-[#66635B] border-[#DEDCD4]'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        currentDbCfg.connected
+                          ? 'bg-[#128C4A]'
+                          : currentDbCfg.status === 'error'
+                            ? 'bg-red-500'
+                            : 'bg-[#A8A49B]'
+                      }`}
+                    />
+                    {currentDbCfg.connected
+                      ? 'Connected (Testing)'
+                      : currentDbCfg.status === 'error'
+                        ? 'Connection Error'
+                        : 'Not Connected'}
+                  </span>
+                  {currentDbCfg.latencyMs > 0 && (
+                    <span className="text-[10.5px] font-mono text-[#66635B]">
+                      {currentDbCfg.latencyMs}ms
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#66635B]">
+                  {currentDbCfg.statusMessage || 'Add your URL and secret credentials below, then check database status.'}
+                </p>
+                {currentDbCfg.hasApiKey && currentDbCfg.apiKeyMask && (
+                  <div className="flex items-center gap-2 pt-1 flex-wrap">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono bg-white border border-[#E6E3DA] text-[#171614] px-2 py-0.5 rounded-md">
+                      <KeyRound className="w-3 h-3 text-[#128C4A]" />
+                      Current API Key: {currentDbCfg.apiKeyMask}
+                    </span>
+                    {currentDbCfg.hasPassword && currentDbCfg.passwordMask && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono bg-white border border-[#E6E3DA] text-[#66635B] px-2 py-0.5 rounded-md">
+                        Password: {currentDbCfg.passwordMask}
+                      </span>
+                    )}
+                    {currentDbCfg.lastCheckedAt && (
+                      <span className="text-[10.5px] text-[#8E8B82]">
+                        Checked {new Date(currentDbCfg.lastCheckedAt).toLocaleTimeString()}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={testingDb}
+                onClick={handleTestDb}
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F3F2EE] border border-[#DEDCD4] text-xs font-semibold text-[#171614] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {testingDb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5 text-[#128C4A]" />}
+                <span>{testingDb ? 'Checking...' : 'Check Status'}</span>
+              </button>
+              {(currentDbCfg.hasApiKey || currentDbCfg.url) && (
+                <button
+                  type="button"
+                  disabled={disconnectingDb}
+                  onClick={handleDisconnectDb}
+                  title="Disconnect database"
+                  className="p-2 rounded-xl text-[#7D7A72] hover:text-red-600 hover:bg-red-50 border border-[#DEDCD4] hover:border-red-200 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Credentials Inputs */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className={activeDb === 'cloudflare' ? '' : 'md:col-span-2'}>
+              <label className="block text-[11.5px] font-medium text-[#42403B] mb-1.5">
+                {currentMeta.urlLabel}
+              </label>
+              <input
+                type="text"
+                value={currentDbForm.url}
+                onChange={(e) =>
+                  setDbForms((prev) => ({
+                    ...prev,
+                    [activeDb]: { ...prev[activeDb], url: e.target.value }
+                  }))
+                }
+                placeholder={currentMeta.urlPlaceholder}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] focus:bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs font-mono text-[#171614] outline-none"
+              />
+            </div>
+
+            {activeDb === 'cloudflare' && (
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#42403B] mb-1.5">
+                  Cloudflare Account ID <span className="text-[#8E8B82] font-normal">(auto-detected if blank)</span>
+                </label>
+                <input
+                  type="text"
+                  value={currentDbForm.accountId}
+                  onChange={(e) =>
+                    setDbForms((prev) => ({
+                      ...prev,
+                      cloudflare: { ...prev.cloudflare, accountId: e.target.value }
+                    }))
+                  }
+                  placeholder="32-char Cloudflare Account ID"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] focus:bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs font-mono text-[#171614] outline-none"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="flex items-center justify-between text-[11.5px] font-medium text-[#42403B] mb-1.5">
+                <span>{currentMeta.keyLabel}</span>
+                <span className="text-[10px] text-[#128C4A] inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" /> Encrypted secret
+                </span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={currentDbForm.apiKey}
+                  onChange={(e) =>
+                    setDbForms((prev) => ({
+                      ...prev,
+                      [activeDb]: { ...prev[activeDb], apiKey: e.target.value }
+                    }))
+                  }
+                  placeholder={currentDbCfg.hasApiKey ? `Saved (${currentDbCfg.apiKeyMask}) — enter to replace` : currentMeta.keyPlaceholder}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#FAF9F6] focus:bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs font-mono text-[#171614] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7D7A72] hover:text-[#171614] cursor-pointer"
+                >
+                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11.5px] font-medium text-[#42403B] mb-1.5">
+                {currentMeta.pwLabel}
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={currentDbForm.password}
+                  onChange={(e) =>
+                    setDbForms((prev) => ({
+                      ...prev,
+                      [activeDb]: { ...prev[activeDb], password: e.target.value }
+                    }))
+                  }
+                  placeholder={currentDbCfg.hasPassword ? `Saved (${currentDbCfg.passwordMask}) — enter to replace` : currentMeta.pwPlaceholder}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#FAF9F6] focus:bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs font-mono text-[#171614] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7D7A72] hover:text-[#171614] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Cloudflare Services Discovery Panel */}
+          {activeDb === 'cloudflare' && Array.isArray(currentDbCfg.cloudflareServices) && currentDbCfg.cloudflareServices.length > 0 && (
+            <div className="rounded-xl border border-[#EAE8E1] bg-[#FAF9F6] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#171614]">
+                  <Server className="w-4 h-4 text-orange-600" />
+                  <span>Available Cloudflare Services for Current API Key</span>
+                </div>
+                {currentDbCfg.accountId && (
+                  <span className="text-[10.5px] font-mono text-[#66635B]">
+                    Account: {currentDbCfg.accountId.slice(0, 8)}...
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {currentDbCfg.cloudflareServices.map((svc) => (
+                  <div
+                    key={svc.key}
+                    className={`p-3 rounded-xl border bg-white ${
+                      svc.available ? 'border-[#CBEFD9]' : 'border-[#EAE8E1]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#171614]">{svc.name}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          svc.available
+                            ? 'bg-[#EDF9F2] text-[#128C4A]'
+                            : 'bg-[#F3F2EE] text-[#7D7A72]'
+                        }`}
+                      >
+                        {svc.available ? `Available (${svc.count})` : 'Unavailable'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#66635B] mt-1">{svc.detail}</p>
+                    {Array.isArray(svc.items) && svc.items.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {svc.items.map((item) => (
+                          <span key={item} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E1] text-[#171614]">
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Discovered Tables / Projects Chips */}
+          {Array.isArray(currentDbCfg.discoveredTables) && currentDbCfg.discoveredTables.length > 0 && (
+            <div className="rounded-xl border border-[#EAE8E1] bg-[#FAF9F6] p-3.5 space-y-2">
+              <div className="text-[11px] font-semibold text-[#171614] flex items-center gap-1.5">
+                <Table2 className="w-3.5 h-3.5 text-[#128C4A]" />
+                <span>
+                  {activeDb === 'neon' ? 'Detected Neon Projects' : activeDb === 'cloudflare' ? 'Detected D1 Databases' : 'Discovered Tables in Database'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {currentDbCfg.discoveredTables.map((tbl) => (
+                  <span
+                    key={tbl}
+                    className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-white border border-[#DEDCD4] text-[#171614]"
+                  >
+                    {tbl}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Table Assignments */}
+          <div className="pt-2 border-t border-[#EFECE4] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Table2 className="w-4 h-4 text-[#171614]" />
+                <div>
+                  <h3 className="text-xs font-semibold text-[#171614]">Assign Database Tables</h3>
+                  <p className="text-[11px] text-[#7D7A72]">
+                    Map each Whape data stream to your {currentMeta.name} table name.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {TABLE_SLOTS.map((slot) => (
+                <div key={slot.key} className="p-3 rounded-xl bg-[#FAF9F6] border border-[#EAE8E1] space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="text-[11.5px] font-semibold text-[#171614]">{slot.label}</label>
+                    <span className="text-[10px] text-[#8E8B82]">{slot.hint}</span>
+                  </div>
+                  <input
+                    type="text"
+                    list={`whape-tables-${activeDb}`}
+                    value={currentDbForm.tables?.[slot.key] || ''}
+                    onChange={(e) =>
+                      setDbForms((prev) => ({
+                        ...prev,
+                        [activeDb]: {
+                          ...prev[activeDb],
+                          tables: {
+                            ...prev[activeDb].tables,
+                            [slot.key]: e.target.value
+                          }
+                        }
+                      }))
+                    }
+                    placeholder={DEFAULT_TABLES[slot.key]}
+                    className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#DEDCD4] focus:border-[#171614] text-xs font-mono text-[#171614] outline-none"
+                  />
+                </div>
+              ))}
+            </div>
+            <datalist id={`whape-tables-${activeDb}`}>
+              {(currentDbCfg.discoveredTables || []).map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+          </div>
+
+          {dbNotice && (
+            <div
+              className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
+                dbNotice.type === 'ok'
+                  ? 'bg-[#EDF9F2] border-[#CBEFD9] text-[#128C4A]'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {dbNotice.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{dbNotice.text}</span>
+            </div>
+          )}
+
+          {/* Save & Test Buttons */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-[11px] text-[#7D7A72]">
+              Testing-only preview · Secrets are AES-encrypted on the server and never exposed in plaintext.
+            </span>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={savingDb || testingDb}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF9F6] border border-[#DEDCD4] text-[#171614] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {savingDb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>Save Tables &amp; Keys</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingDb || testingDb}
+                onClick={(e) => handleSaveDb(e, true)}
+                className="px-4 py-2.5 rounded-xl bg-[#171614] hover:bg-[#2B2A27] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {savingDb || testingDb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5 text-[#25D366]" />}
+                <span>Save &amp; Test Connection</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {/* 3. COMPACT WHATSAPP OWNER ALERTS (NO EMAIL) */}
       <form
         onSubmit={handleSaveAlerts}
         className="bg-white border border-[#DEDCD4] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs"
@@ -416,9 +1078,9 @@ export default function ConnectorsView({ workspace, showToast }) {
               <Bell className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-[#171614]">Owner Alerts</h3>
+              <h3 className="text-sm font-semibold text-[#171614]">WhatsApp Owner Alerts</h3>
               <p className="text-xs text-[#66635B]">
-                Optional calm alert to your WhatsApp when a customer needs human help or completes a flow.
+                Optional WhatsApp alert when a customer requests human help or completes a flow.
               </p>
             </div>
           </div>

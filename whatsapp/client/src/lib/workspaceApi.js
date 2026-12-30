@@ -1154,3 +1154,61 @@ export async function saveCrmItem({ contactName = '', phone = '', text = '' }) {
   });
   return { success: Boolean(res.ok && res.data?.success) };
 }
+
+// ---------------- EARLY ACCESS DATABASE CONNECTORS (SUPABASE, CLOUDFLARE, NEON) ----------------
+
+export async function fetchDatabaseConnectors() {
+  const res = await tryApiJson('/api/workspace/connectors/databases', { method: 'GET' });
+  if (res.ok && res.data?.success && res.data?.databases) {
+    return { success: true, databases: res.data.databases };
+  }
+  return { success: false, error: res.data?.error || 'Could not load database connectors.' };
+}
+
+export async function saveDatabaseConnector(provider, payload) {
+  const res = await tryApiJson(`/api/workspace/connectors/databases/${encodeURIComponent(provider)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload || {})
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, database: res.data.database, databases: res.data.databases };
+  }
+  return { success: false, error: res.data?.error || 'Could not save database connector.' };
+}
+
+export async function testDatabaseConnector(provider) {
+  const res = await tryApiJson(`/api/workspace/connectors/databases/${encodeURIComponent(provider)}/test`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  if (res.data?.database) {
+    return {
+      success: Boolean(res.ok && res.data?.success),
+      database: res.data.database,
+      databases: res.data.databases,
+      error: res.data?.error || ''
+    };
+  }
+  return { success: false, error: res.data?.error || 'Connection test failed.' };
+}
+
+export async function checkDatabaseConnectorStatus(provider, live = false) {
+  const res = await tryApiJson(
+    `/api/workspace/connectors/databases/${encodeURIComponent(provider)}/status${live ? '?live=1' : ''}`,
+    { method: 'GET' }
+  );
+  if (res.ok && res.data?.success && res.data?.database) {
+    return { success: true, database: res.data.database };
+  }
+  return { success: false, error: res.data?.error || 'Could not check database status.' };
+}
+
+export async function disconnectDatabaseConnector(provider) {
+  const res = await tryApiJson(`/api/workspace/connectors/databases/${encodeURIComponent(provider)}`, {
+    method: 'DELETE'
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, database: res.data.database, databases: res.data.databases };
+  }
+  return { success: false, error: res.data?.error || 'Could not disconnect database.' };
+}

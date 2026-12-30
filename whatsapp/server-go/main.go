@@ -795,12 +795,8 @@ func main() {
 			writeJSON(w, 403, map[string]any{"success": false, "error": "Account suspended by administrator."})
 			return
 		}
-		reqOrigin := r.Header.Get("Origin")
-		if reqOrigin == "" {
-			reqOrigin = r.Header.Get("Referer")
-		}
-		if !isOriginAllowedForKey(reqOrigin, validated.AllowedOrigins) {
-			writeJSON(w, 403, map[string]any{"success": false, "error": "Origin not permitted for this API key. Set Allowed Domains to * for server-to-server requests."})
+		if validated.Scope == "ai" {
+			writeJSON(w, 403, map[string]any{"success": false, "error": "AI API keys cannot send WhatsApp messages. Use a WhatsApp API key (wh_live_...)."})
 			return
 		}
 
@@ -961,6 +957,75 @@ func main() {
 
 	mux.HandleFunc("POST /api/v1/send", func(w http.ResponseWriter, r *http.Request) { handleSend(w, r, false) })
 	mux.HandleFunc("POST /api/v1/channel/send", func(w http.ResponseWriter, r *http.Request) { handleSend(w, r, true) })
+
+	// Dedicated AI API Key endpoint (strictly requires salted wh_ai_... key; WhatsApp send keys are rejected)
+	mux.HandleFunc("POST /api/v1/ai/chat", func(w http.ResponseWriter, r *http.Request) {
+		clientIP := extractClientIP(r)
+		if !allowRate("v1_ai_ip:"+clientIP, 60, time.Minute) {
+			writeJSON(w, 429, map[string]any{"success": false, "error": "Too many AI requests from this IP. Slow down."})
+			return
+		}
+		rawKey := strings.TrimSpace(r.Header.Get("X-API-Key"))
+		if rawKey == "" {
+			rawKey = strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		}
+		validated, err := database.ValidateApiKey(rawKey)
+		if err != nil || validated == nil {
+			writeJSON(w, 401, map[string]any{"success": false, "error": "Invalid or revoked API key."})
+			return
+		}
+		if validated.Scope != "ai" {
+			writeJSON(w, 403, map[string]any{"success": false, "error": "WhatsApp API keys are send-only and cannot access AI completions. Create an AI API key (wh_ai_...) in API Keys."})
+			return
+		}
+		if !allowRate("v1_ai_key:"+validated.KeyID, 90, time.Minute) {
+			writeJSON(w, 429, map[string]any{"success": false, "error": "Rate limit exceeded for this AI API key."})
+			return
+		}
+		if validated.User.Role == "banned" {
+			writeJSON(w, 403, map[string]any{"success": false, "error": "Account suspended by administrator."})
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+		var body struct {
+			Message      string `json:"message"`
+			Prompt       string `json:"prompt"`
+			SystemPrompt string `json:"systemPrompt"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON body."})
+			return
+		}
+		msg := strings.TrimSpace(body.Message)
+		if msg == "" {
+			msg = strings.TrimSpace(body.Prompt)
+		}
+		if msg == "" {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "message (or prompt) is required."})
+			return
+		}
+		if len(msg) > 4000 {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Message exceeds 4000 characters."})
+			return
+		}
+
+		uid := validated.User.ID
+		aiRes, aiErr := wsMgr.GenerateAIReply(uid, msg, nil, strings.TrimSpace(body.SystemPrompt), serverAIKeys, true)
+		if aiErr != nil {
+			writeJSON(w, 502, map[string]any{"success": false, "error": aiErr.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"success":    true,
+			"reply":      aiRes.Reply,
+			"model":      aiRes.Model,
+			"provider":   aiRes.Provider,
+			"durationMs": aiRes.DurationMs,
+			"chargeINR":  aiRes.ChargeINR,
+			"timestamp":  time.Now().UTC().Format(time.RFC3339),
+		})
+	})
 
 	// ---------------- AUTH (/api/auth) ----------------
 	mux.HandleFunc("GET /api/auth/check-username", func(w http.ResponseWriter, r *http.Request) {
@@ -1414,11 +1479,11 @@ func main() {
 			return
 		}
 		var body struct {
-			Name           string `json:"name"`
-			AllowedDomains string `json:"allowed_domains"`
+			Name  string `json:"name"`
+			Scope string `json:"scope"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		raw, rec, err := database.CreateApiKey(uid, body.Name, body.AllowedDomains)
+		raw, rec, err := database.CreateApiKeyWithScope(uid, body.Name, body.Scope)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"success": false, "error": err.Error()})
 			return
@@ -3326,6 +3391,108 @@ try {
 		}
 		conn, _ := wsMgr.GetConnectors(uid)
 		writeJSON(w, 200, map[string]any{"success": true, "connectors": conn.Safe()})
+	}))
+
+	// Early Access / Testing-Only Database Connectors (Supabase, Cloudflare, Neon DB ONLY)
+	mux.HandleFunc("GET /api/workspace/connectors/databases", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		conn, err := wsMgr.GetConnectors(fmt.Sprint(c["id"]))
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not load database connectors."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"success":     true,
+			"earlyAccess": true,
+			"testingOnly": true,
+			"databases":   conn.Databases.Safe(),
+		})
+	}))
+
+	mux.HandleFunc("PUT /api/workspace/connectors/databases/{provider}", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		var body workspace.DBConnectorSaveRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON body."})
+			return
+		}
+		saved, err := wsMgr.SaveDatabaseConnector(uid, provider, cfg.JwtSecret, body)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		conn, _ := wsMgr.GetConnectors(uid)
+		writeJSON(w, 200, map[string]any{
+			"success":   true,
+			"database":  saved,
+			"databases": conn.Databases.Safe(),
+		})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/connectors/databases/{provider}/test", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		res, err := wsMgr.TestDatabaseConnector(uid, provider, cfg.JwtSecret)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error(), "database": res})
+			return
+		}
+		conn, _ := wsMgr.GetConnectors(uid)
+		writeJSON(w, 200, map[string]any{
+			"success":   res.Connected,
+			"database":  res,
+			"databases": conn.Databases.Safe(),
+			"error":     func() string { if !res.Connected { return res.StatusMessage }; return "" }(),
+		})
+	}))
+
+	mux.HandleFunc("GET /api/workspace/connectors/databases/{provider}/status", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		if r.URL.Query().Get("live") == "1" {
+			res, err := wsMgr.TestDatabaseConnector(uid, provider, cfg.JwtSecret)
+			if err != nil {
+				writeJSON(w, 400, map[string]any{"success": false, "error": err.Error(), "database": res})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"success": true, "database": res})
+			return
+		}
+		conn, err := wsMgr.GetConnectors(uid)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"success": false, "error": "Could not load database status."})
+			return
+		}
+		safe := conn.Databases.Safe()
+		var target workspace.ExternalDBConfig
+		switch strings.ToLower(strings.TrimSpace(provider)) {
+		case "supabase":
+			target = safe.Supabase
+		case "cloudflare":
+			target = safe.Cloudflare
+		case "neon":
+			target = safe.Neon
+		default:
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Unsupported database provider. Only supabase, cloudflare, and neon are supported."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "database": target})
+	}))
+
+	mux.HandleFunc("DELETE /api/workspace/connectors/databases/{provider}", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		res, err := wsMgr.DisconnectDatabaseConnector(uid, provider)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		conn, _ := wsMgr.GetConnectors(uid)
+		writeJSON(w, 200, map[string]any{
+			"success":   true,
+			"database":  res,
+			"databases": conn.Databases.Safe(),
+		})
 	}))
 
 	// ---------------- INSTAGRAM AUTOMATION (Meta Unified Login + Official Webhooks) ----------------

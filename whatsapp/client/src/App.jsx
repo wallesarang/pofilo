@@ -608,17 +608,21 @@ export default function App() {
     };
   }, [user?.id, user?.email]);
 
-  const handleCreateKey = async (name, allowed_domains = '*') => {
+  const handleCreateKey = async (name, scope = 'whatsapp') => {
+    const cleanScope = scope === 'ai' ? 'ai' : 'whatsapp';
     try {
       const res = await api('/api/user/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name?.trim() || 'Production Key', allowed_domains })
+        body: JSON.stringify({
+          name: name?.trim() || (cleanScope === 'ai' ? 'AI API Key' : 'WhatsApp Send Key'),
+          scope: cleanScope
+        })
       });
       const data = await res.json();
       if (data.success) {
         fetchData({ silent: true });
-        showToast('API key generated — copy it now.');
+        showToast(cleanScope === 'ai' ? 'AI API key generated — copy it now.' : 'WhatsApp API key generated — copy it now.');
         return data;
       } else {
         showToast(data.error || 'Could not create key.');
@@ -1619,19 +1623,20 @@ export default function App() {
                       user={user}
                       stats={stats}
                       workspace={workspaceData}
+                      keys={keys}
                       currentPlan={currentPlan}
                       planLabel={planLabel}
                       msgsToday={msgsToday}
                       dailyLimit={dailyLimit}
                       isUnlimited={isUnlimited}
                       hasOwnDevice={hasOwnDevice}
-                      metaConnected={metaConnected}
                       onOpenUpgrade={(plan = 'pro') => {
                         setSelectedUpgradePlan(plan);
                         setIsUpgradeModalOpen(true);
                       }}
                       onCancelPlan={handleCancelPlan}
                       onRefreshStats={() => fetchData({ silent: true })}
+                      onNavigate={(tab) => setWsSubTab(tab)}
                       showToast={showToast}
                     />
                   )}

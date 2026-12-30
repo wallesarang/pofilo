@@ -2,6 +2,7 @@ package db
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -44,8 +45,10 @@ type Profile struct {
 
 type KeyMeta struct {
 	Name           string `json:"n"`
-	AllowedOrigins string `json:"o"`
-	RawKey         string `json:"r"`
+	AllowedOrigins string `json:"o,omitempty"`
+	RawKey         string `json:"r,omitempty"`
+	Scope          string `json:"sc,omitempty"` // "whatsapp" | "ai"
+	Salted         bool   `json:"sl,omitempty"`
 }
 
 type ApiKeyRecord struct {
@@ -53,7 +56,9 @@ type ApiKeyRecord struct {
 	UserID         string  `json:"user_id,omitempty"`
 	KeyPrefix      string  `json:"key_prefix"`
 	Name           string  `json:"name"`
-	AllowedOrigins string  `json:"allowed_origins"`
+	Scope          string  `json:"scope"`
+	Salted         bool    `json:"salted"`
+	AllowedOrigins string  `json:"allowed_origins,omitempty"`
 	RawKey         string  `json:"raw_key,omitempty"`
 	IsActive       bool    `json:"is_active"`
 	CreatedAt      string  `json:"created_at"`
@@ -63,6 +68,7 @@ type ApiKeyRecord struct {
 type ValidatedKey struct {
 	KeyID          string
 	User           *Profile
+	Scope          string
 	AllowedOrigins string
 }
 
@@ -95,6 +101,47 @@ func HashKey(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// GenerateKeySalt returns a cryptographically random 128-bit hex salt for per-key hashing.
+func GenerateKeySalt() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// HashKeyWithSalt derives a per-key salted HMAC-SHA256 digest stored as "s2:<salt>:<hex>".
+func HashKeyWithSalt(raw, salt string) string {
+	cleanSalt := strings.TrimSpace(salt)
+	mac := hmac.New(sha256.New, []byte(cleanSalt))
+	_, _ = mac.Write([]byte("whape-key-v2:" + strings.TrimSpace(raw)))
+	return "s2:" + cleanSalt + ":" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// VerifyKeyHash verifies a raw API key in constant time against either a salted "s2:" hash or legacy SHA-256 hash.
+func VerifyKeyHash(raw, storedHash string) bool {
+	cleanRaw := strings.TrimSpace(raw)
+	cleanStored := strings.TrimSpace(storedHash)
+	if cleanRaw == "" || cleanStored == "" {
+		return false
+	}
+	if strings.HasPrefix(cleanStored, "s2:") {
+		parts := strings.SplitN(cleanStored, ":", 3)
+		if len(parts) != 3 || parts[1] == "" || parts[2] == "" {
+			return false
+		}
+		expected := HashKeyWithSalt(cleanRaw, parts[1])
+		return hmac.Equal([]byte(expected), []byte(cleanStored))
+	}
+	legacy := HashKey(cleanRaw)
+	return hmac.Equal([]byte(legacy), []byte(cleanStored))
+}
+
+func NormalizeKeyScope(scope string) string {
+	if strings.EqualFold(strings.TrimSpace(scope), "ai") {
+		return "ai"
+	}
+	return "whatsapp"
+}
+
 func CalculateUserLimit(plan string, hasOwn bool) (int, bool) {
 	p := strings.ToLower(strings.TrimSpace(plan))
 	switch p {
@@ -114,6 +161,7 @@ func ParseKeyMeta(rawName string) KeyMeta {
 			if m.Name == "" {
 				m.Name = "Production Key"
 			}
+			m.Scope = NormalizeKeyScope(m.Scope)
 			if m.AllowedOrigins == "" {
 				m.AllowedOrigins = "*"
 			}
@@ -124,17 +172,27 @@ func ParseKeyMeta(rawName string) KeyMeta {
 	if name == "" {
 		name = "Production Key"
 	}
-	return KeyMeta{Name: name, AllowedOrigins: "*"}
+	return KeyMeta{Name: name, AllowedOrigins: "*", Scope: "whatsapp"}
 }
 
 func EncodeKeyMeta(name, origins, rawKey string) string {
-	if name == "" {
-		name = "Production Key"
+	return EncodeKeyMetaScoped(name, "whatsapp", true)
+}
+
+func EncodeKeyMetaScoped(name, scope string, salted bool) string {
+	if strings.TrimSpace(name) == "" {
+		if NormalizeKeyScope(scope) == "ai" {
+			name = "AI API Key"
+		} else {
+			name = "WhatsApp API Key"
+		}
 	}
-	if origins == "" {
-		origins = "*"
-	}
-	b, _ := json.Marshal(KeyMeta{Name: name, AllowedOrigins: origins, RawKey: rawKey})
+	b, _ := json.Marshal(KeyMeta{
+		Name:           strings.TrimSpace(name),
+		AllowedOrigins: "*",
+		Scope:          NormalizeKeyScope(scope),
+		Salted:         salted,
+	})
 	return string(b)
 }
 
@@ -282,39 +340,76 @@ func (s *Service) ResolveUser(identifier string) (*Profile, error) {
 }
 
 func (s *Service) ValidateApiKey(rawKey string) (*ValidatedKey, error) {
-	if strings.TrimSpace(rawKey) == "" {
+	cleanKey := strings.TrimSpace(rawKey)
+	if cleanKey == "" {
 		return nil, nil
 	}
-	keyHash := HashKey(rawKey)
-	path := "/rest/v1/api_keys?key_hash=eq." + url.QueryEscape(keyHash) + "&select=id,user_id,name,is_active,profiles:user_id(id,email,role,plan,daily_limit)"
-	data, _, status, err := s.rest("GET", path, nil, nil)
-	if err != nil || status != 200 {
-		return nil, err
-	}
-	var rows []struct {
+
+	type apiKeyRow struct {
 		ID       string   `json:"id"`
 		UserID   string   `json:"user_id"`
+		KeyHash  string   `json:"key_hash"`
 		Name     string   `json:"name"`
 		IsActive bool     `json:"is_active"`
 		Profiles *Profile `json:"profiles"`
 	}
-	if err := json.Unmarshal(data, &rows); err != nil || len(rows) == 0 || !rows[0].IsActive || rows[0].Profiles == nil {
-		return nil, nil
+
+	var matched *apiKeyRow
+
+	// 1. Salted key lookup by unique key_prefix + constant-time salted HMAC-SHA256 verification
+	prefixLen := 16
+	if strings.HasPrefix(cleanKey, "wh_ai_") {
+		prefixLen = 14
 	}
-	rec := rows[0]
-	meta := ParseKeyMeta(rec.Name)
+	if len(cleanKey) >= prefixLen {
+		prefix := cleanKey[:prefixLen] + "..."
+		path := "/rest/v1/api_keys?key_prefix=eq." + url.QueryEscape(prefix) + "&is_active=eq.true&select=id,user_id,key_hash,name,is_active,profiles:user_id(id,email,role,plan,daily_limit)"
+		if data, _, status, err := s.rest("GET", path, nil, nil); err == nil && status == 200 {
+			var rows []apiKeyRow
+			if json.Unmarshal(data, &rows) == nil {
+				for i := range rows {
+					if rows[i].IsActive && rows[i].Profiles != nil && VerifyKeyHash(cleanKey, rows[i].KeyHash) {
+						matched = &rows[i]
+						break
+					}
+				}
+			}
+		}
+	}
+
+	// 2. Fallback for legacy unsalted keys created before v2 salting
+	if matched == nil {
+		keyHash := HashKey(cleanKey)
+		path := "/rest/v1/api_keys?key_hash=eq." + url.QueryEscape(keyHash) + "&select=id,user_id,key_hash,name,is_active,profiles:user_id(id,email,role,plan,daily_limit)"
+		data, _, status, err := s.rest("GET", path, nil, nil)
+		if err != nil || status != 200 {
+			return nil, err
+		}
+		var rows []apiKeyRow
+		if err := json.Unmarshal(data, &rows); err != nil || len(rows) == 0 || !rows[0].IsActive || rows[0].Profiles == nil {
+			return nil, nil
+		}
+		matched = &rows[0]
+	}
+
+	meta := ParseKeyMeta(matched.Name)
+	scope := meta.Scope
+	if strings.HasPrefix(cleanKey, "wh_ai_") {
+		scope = "ai"
+	}
 
 	// Fire-and-forget last_used_at update
 	go func(id string) {
 		_, _, _, _ = s.rest("PATCH", "/rest/v1/api_keys?id=eq."+url.QueryEscape(id), map[string]any{
 			"last_used_at": time.Now().UTC().Format(time.RFC3339),
 		}, nil)
-	}(rec.ID)
+	}(matched.ID)
 
 	return &ValidatedKey{
-		KeyID:          rec.ID,
-		User:           rec.Profiles,
-		AllowedOrigins: meta.AllowedOrigins,
+		KeyID:          matched.ID,
+		User:           matched.Profiles,
+		Scope:          scope,
+		AllowedOrigins: "*",
 	}, nil
 }
 
@@ -443,7 +538,7 @@ func (s *Service) GetUserKeys(userID string) ([]ApiKeyRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := "/rest/v1/api_keys?user_id=eq." + url.QueryEscape(prof.ID) + "&order=created_at.desc&select=id,key_prefix,name,is_active,created_at,last_used_at"
+	path := "/rest/v1/api_keys?user_id=eq." + url.QueryEscape(prof.ID) + "&order=created_at.desc&select=id,key_prefix,key_hash,name,is_active,created_at,last_used_at"
 	data, _, _, err := s.rest("GET", path, nil, nil)
 	if err != nil {
 		return nil, err
@@ -451,6 +546,7 @@ func (s *Service) GetUserKeys(userID string) ([]ApiKeyRecord, error) {
 	var raw []struct {
 		ID         string  `json:"id"`
 		KeyPrefix  string  `json:"key_prefix"`
+		KeyHash    string  `json:"key_hash"`
 		Name       string  `json:"name"`
 		IsActive   bool    `json:"is_active"`
 		CreatedAt  string  `json:"created_at"`
@@ -460,31 +556,58 @@ func (s *Service) GetUserKeys(userID string) ([]ApiKeyRecord, error) {
 	out := make([]ApiKeyRecord, 0, len(raw))
 	for _, r := range raw {
 		meta := ParseKeyMeta(r.Name)
+		scope := meta.Scope
+		if strings.HasPrefix(r.KeyPrefix, "wh_ai_") {
+			scope = "ai"
+		}
 		out = append(out, ApiKeyRecord{
-			ID:             r.ID,
-			KeyPrefix:      r.KeyPrefix,
-			Name:           meta.Name,
-			AllowedOrigins: meta.AllowedOrigins,
-			IsActive:       r.IsActive,
-			CreatedAt:      r.CreatedAt,
-			LastUsedAt:     r.LastUsedAt,
+			ID:         r.ID,
+			KeyPrefix:  r.KeyPrefix,
+			Name:       meta.Name,
+			Scope:      scope,
+			Salted:     strings.HasPrefix(r.KeyHash, "s2:") || meta.Salted,
+			IsActive:   r.IsActive,
+			CreatedAt:  r.CreatedAt,
+			LastUsedAt: r.LastUsedAt,
 		})
 	}
 	return out, nil
 }
 
 func (s *Service) CreateApiKey(userID, name, origins string) (string, *ApiKeyRecord, error) {
+	return s.CreateApiKeyWithScope(userID, name, "whatsapp")
+}
+
+func (s *Service) CreateApiKeyWithScope(userID, name, scope string) (string, *ApiKeyRecord, error) {
 	prof, err := s.ResolveUser(userID)
 	if err != nil {
 		return "", nil, err
 	}
+	cleanScope := NormalizeKeyScope(scope)
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
-	rawKey := "wh_live_" + hex.EncodeToString(b)
-	keyHash := HashKey(rawKey)
-	prefix := rawKey[:14] + "..."
-	// Never persist raw API keys in plaintext in DB metadata; only store SHA-256 hash + prefix
-	metaName := EncodeKeyMeta(name, origins, "")
+
+	var rawKey, prefix string
+	if cleanScope == "ai" {
+		rawKey = "wh_ai_" + hex.EncodeToString(b)
+		prefix = rawKey[:14] + "..."
+	} else {
+		rawKey = "wh_live_" + hex.EncodeToString(b)
+		prefix = rawKey[:16] + "..."
+	}
+
+	// Per-key 128-bit cryptographic salt + HMAC-SHA256 digest (never store plaintext)
+	salt := GenerateKeySalt()
+	keyHash := HashKeyWithSalt(rawKey, salt)
+	cleanName := strings.TrimSpace(name)
+	if cleanName == "" {
+		if cleanScope == "ai" {
+			cleanName = "AI API Key"
+		} else {
+			cleanName = "WhatsApp API Key"
+		}
+	}
+	metaName := EncodeKeyMetaScoped(cleanName, cleanScope, true)
 
 	data, _, status, err := s.rest("POST", "/rest/v1/api_keys", map[string]any{
 		"user_id":    prof.ID,
@@ -503,11 +626,12 @@ func (s *Service) CreateApiKey(userID, name, origins string) (string, *ApiKeyRec
 	}
 	_ = json.Unmarshal(data, &rows)
 	rec := &ApiKeyRecord{
-		KeyPrefix:      prefix,
-		Name:           name,
-		AllowedOrigins: origins,
-		RawKey:         rawKey,
-		IsActive:       true,
+		KeyPrefix: prefix,
+		Name:      cleanName,
+		Scope:     cleanScope,
+		Salted:    true,
+		RawKey:    rawKey,
+		IsActive:  true,
 	}
 	if len(rows) > 0 {
 		rec.ID = rows[0].ID
@@ -549,11 +673,7 @@ func (s *Service) UpdateApiKey(userID, keyID, name, origins string) error {
 	if nextName == "" {
 		nextName = existing.Name
 	}
-	nextOrigins := strings.TrimSpace(origins)
-	if nextOrigins == "" {
-		nextOrigins = existing.AllowedOrigins
-	}
-	encoded := EncodeKeyMeta(nextName, nextOrigins, "")
+	encoded := EncodeKeyMetaScoped(nextName, existing.Scope, existing.Salted)
 	_, _, patchStatus, patchErr := s.rest("PATCH", "/rest/v1/api_keys?id=eq."+url.QueryEscape(keyID)+"&user_id=eq."+url.QueryEscape(prof.ID), map[string]any{
 		"name": encoded,
 	}, nil)
