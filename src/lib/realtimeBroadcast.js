@@ -1,7 +1,5 @@
 import { supabase } from '@/lib/supabase';
 
-const CHANNEL_SEED_FALLBACK = 'sarang-portfolio-secret-key-31773f9e-93b8-430f-982a-df2d432d0264-auth-token';
-
 let cachedChannelName = null;
 let cachedWebhookConfig = { ts: 0, value: null };
 const WEBHOOK_CACHE_TTL_MS = 60 * 1000;
@@ -13,10 +11,10 @@ const WEBHOOK_CACHE_TTL_MS = 60 * 1000;
 export async function getAdminRealtimeChannel() {
   if (cachedChannelName) return cachedChannelName;
 
-  const seed =
-    process.env.JWT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    CHANNEL_SEED_FALLBACK;
+  const seed = process.env.JWT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!seed) {
+    return null;
+  }
 
   try {
     const data = new TextEncoder().encode(`sarang:live-visitors:v1:${seed}`);
@@ -27,7 +25,7 @@ export async function getAdminRealtimeChannel() {
       .slice(0, 24);
     cachedChannelName = `admin-live-visitors-${hex}`;
   } catch {
-    cachedChannelName = 'admin-live-visitors-default';
+    return null;
   }
 
   return cachedChannelName;
@@ -229,6 +227,10 @@ export async function broadcastLiveVisitor(rawVisit, options = {}) {
       (async () => {
         try {
           const topic = await getAdminRealtimeChannel();
+          if (!topic) {
+            result.wssSent = false;
+            return;
+          }
           const res = await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
             method: 'POST',
             headers: {

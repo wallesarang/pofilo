@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whape · Local Go Calling Console</title>
+  <style>
+    :root { --bg:#F5F4F0; --card:#FFFFFF; --ink:#171614; --muted:#6B6860; --line:#E5E3DC; --green:#128C4A; --red:#DC2626; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); padding: 24px; }
+    .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: #FAF9F6; }
+    .badge.live { background: #EDF9F2; border-color: #CBEFD9; color: var(--green); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    h1 { margin: 0; font-size: 18px; }
+    h2 { margin: 0; font-size: 14px; }
+    p.sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: #FAF9F6; font-size: 12.5px; color: var(--ink); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); background: #fff; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.accept { background: var(--green); color: #fff; border-color: var(--green); }
+    button.reject { background: #FEF2F2; color: var(--red); border-color: #FECACA; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .call-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #FAF9F6; display: flex; flex-direction: column; gap: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+    #qrBox img { max-width: 210px; border-radius: 12px; border: 1px solid var(--line); }
+    .log { background: #141413; color: #E4E4E7; border-radius: 12px; padding: 12px; max-height: 220px; overflow: auto; font-size: 11.5px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>Whape Go Calling Backend <span class="badge">Local Testing Only</span></h1>
+        <p class="sub">Accept/Take calls, Reject calls with OpenRouter AI follow-up, live TTS voice playback, and outbound call-back.</p>
+      </div>
+      <div class="row">
+        <span id="waBadge" class="badge">WhatsApp: Disconnected</span>
+        <button class="primary" onclick="connectWA()">Connect Local WhatsApp</button>
+        <button onclick="simulateCall()">Simulate Incoming Call</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- WhatsApp VPS-Linked Session + Voice Call OTP -->
+      <div class="card">
+        <h2>1. VPS-Linked WhatsApp (Desktop Calling RAM)</h2>
+        <p class="sub">Synced from VPS account <strong id="vpsEmail">Not synced</strong> (<span class="mono" id="vpsPhone">Your number</span>). Calls run locally on your desktop so VPS stays lightweight.</p>
+        <div class="row">
+          <button class="primary" onclick="linkVpsPairing()">Link VPS WhatsApp (Your number) via Code</button>
+          <button onclick="connectWA()">Show QR Code</button>
+          <button class="reject" onclick="disconnectWA()">Disconnect</button>
+        </div>
+        <div id="pairOut" class="mono" style="color:var(--green)"></div>
+        <div id="qrBox"></div>
+        <div class="row">
+          <input id="pairPhone" placeholder="Or another number (e.g. Your number)" style="flex:1" />
+          <button onclick="pairCode()">Pairing Code</button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--line);width:100%" />
+        <h2>Voice Call OTP (Replaces Text OTP)</h2>
+        <p class="sub">Places a WhatsApp Voice Call and speaks a 6-digit OTP aloud.</p>
+        <div class="row">
+          <input id="otpPhone" placeholder="Your number" style="flex:1" />
+          <button class="accept" onclick="sendVoiceOtp()">Call with OTP</button>
+        </div>
+        <div class="row">
+          <input id="otpCodeInput" placeholder="Enter 6-digit spoken OTP" style="flex:1" />
+          <button class="primary" onclick="verifyVoiceOtp()">Verify OTP</button>
+        </div>
+        <div id="otpOut" class="mono" style="color:var(--muted)"></div>
+
+        <hr style="border:none;border-top:1px solid var(--line);width:100%" />
+        <h2>Place Outbound Call-Back</h2>
+        <div class="row">
+          <input id="callTarget" placeholder="Your number" style="flex:1" />
+          <button class="primary" onclick="placeCall()">Call Now</button>
+        </div>
+      </div>
+
+      <!-- OpenRouter AI + Mode Settings -->
+      <div class="card">
+        <h2>2. Call Mode &amp; OpenRouter API Key</h2>
+        <div>
+          <label>Incoming Call Mode</label>
+          <select id="mode">
+            <option value="manual">Manual (Ring → Click Take or Reject)</option>
+            <option value="auto_accept">Auto-Accept (Take Call + OpenRouter AI Voice)</option>
+            <option value="auto_reject">Auto-Reject (Decline + OpenRouter WhatsApp Reply)</option>
+          </select>
+        </div>
+        <div>
+          <label>OpenRouter API Key (sk-or-v1-...)</label>
+          <input id="orKey" type="password" placeholder="Paste OpenRouter API key(s), comma-separated" />
+          <div id="keyMask" class="mono" style="color:var(--green);margin-top:4px;"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label>Model</label>
+            <input id="orModel" value="openrouter/free" />
+          </div>
+          <div style="flex:1">
+            <label>Business Name</label>
+            <input id="bizName" value="Whape" />
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label>Audio Speed: <strong id="rateLabel">135 WPM (Slow &amp; Clear)</strong></label>
+            <input id="ttsRate" type="range" min="100" max="180" step="5" value="135" oninput="updateRateLabel(this.value)" />
+          </div>
+          <div style="width:140px">
+            <label>Voice</label>
+            <select id="ttsVoice">
+              <option value="Samantha">Samantha</option>
+              <option value="Rishi">Rishi (IN)</option>
+              <option value="Daniel">Daniel (UK)</option>
+              <option value="Karen">Karen (AU)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label>AI Call System Prompt</label>
+          <textarea id="sysPrompt" rows="2"></textarea>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="saveConfig()">Save Config</button>
+          <button onclick="testAi()">Test &amp; Hear Voice</button>
+        </div>
+        <div id="aiTestOut" class="mono" style="color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <!-- Interactive Two-Way AI Voice Call ("I speak -> AI hears -> AI speaks back slowly") -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2>3. Live Two-Way AI Voice Call (Speak &amp; Hear AI Reply)</h2>
+          <p class="sub">Speak into your mic — the AI listens, thinks via OpenRouter, and speaks back slowly through your speakers (and live into any active WhatsApp call).</p>
+        </div>
+        <div class="row">
+          <button id="micBtn" class="accept" onclick="toggleMicCall()">Start Talking (Mic)</button>
+          <button onclick="resetAiTalk()">Clear</button>
+        </div>
+      </div>
+      <div id="micStatus" class="mono" style="color:var(--green)">Idle — click "Start Talking (Mic)" or type below.</div>
+      <div id="aiTalkThread" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;"></div>
+      <div class="row">
+        <input id="aiTalkInput" placeholder="Or type what you say to the AI..." style="flex:1" onkeydown="if(event.key==='Enter') sendAiTalkText()" />
+        <button class="primary" onclick="sendAiTalkText()">Send &amp; Hear AI</button>
+      </div>
+    </div>
+
+    <!-- Live Ringing & Active Calls -->
+    <div class="grid">
+      <div class="card">
+        <h2>Ringing Calls (Take / Reject)</h2>
+        <div id="ringingList"><p class="sub">No ringing calls right now.</p></div>
+      </div>
+      <div class="card">
+        <h2>Active Calls (Live Speak / Hangup)</h2>
+        <div id="activeList"><p class="sub">No active calls.</p></div>
+      </div>
+    </div>
+
+    <!-- Call History & Live SSE Event Log -->
+    <div class="card">
+      <h2>Call History &amp; Live Events</h2>
+      <div id="historyList" class="row" style="flex-direction:column;align-items:stretch;"></div>
+      <pre id="eventLog" class="log mono"></pre>
+    </div>
+  </div>
+
+  <script>
+    const logEl = document.getElementById('eventLog');
+    function logLine(msg) {
+      logEl.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + logEl.textContent.slice(0, 8000);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts
+      });
+      return res.json();
+    }
+
+    function renderWA(wa) {
+      const b = document.getElementById('waBadge');
+      if (wa.ready) {
+        b.textContent = `WhatsApp: Live (${wa.phone || 'Connected'})`;
+        b.className = 'badge live';
+      } else if (wa.connecting) {
+        b.textContent = 'WhatsApp: Connecting...';
+        b.className = 'badge';
+      } else {
+        b.textContent = 'WhatsApp: Disconnected';
+        b.className = 'badge';
+      }
+      const qrBox = document.getElementById('qrBox');
+      qrBox.innerHTML = wa.qr ? `<img src="${wa.qr}" alt="WhatsApp QR" />` : '';
+    }
+
+    function updateRateLabel(val) {
+      const n = Number(val) || 135;
+      const tag = n <= 120 ? 'Very Slow' : n <= 145 ? 'Slow & Clear' : n <= 165 ? 'Normal' : 'Fast';
+      document.getElementById('rateLabel').textContent = `${n} WPM (${tag})`;
+    }
+
+    function renderConfig(cfg) {
+      document.getElementById('mode').value = cfg.mode || 'manual';
+      document.getElementById('orModel').value = cfg.openrouterModel || 'openrouter/free';
+      document.getElementById('bizName').value = cfg.businessName || 'Whape';
+      document.getElementById('sysPrompt').value = cfg.systemPrompt || '';
+      const r = cfg.ttsRate || 135;
+      document.getElementById('ttsRate').value = r;
+      updateRateLabel(r);
+      if (cfg.ttsVoice) document.getElementById('ttsVoice').value = cfg.ttsVoice;
+      document.getElementById('keyMask').textContent = cfg.hasOpenrouterKey
+        ? `Router key active: ${(cfg.openrouterKeyMasks || []).join(', ')}`
+        : 'No OpenRouter key saved yet (using fallback greetings)';
+    }
+
+    function renderCalls(data) {
+      const ringEl = document.getElementById('ringingList');
+      ringEl.innerHTML = (data.ringing || []).length
+        ? data.ringing.map(c => `
+          <div class="call-item">
+            <div class="row" style="justify-content:space-between">
+              <strong>${c.name || c.phone}</strong>
+              <span class="badge">${c.isVideo ? 'Video' : 'Voice'}${c.simulated ? ' · Simulated' : ''}</span>
+            </div>
+            <div class="mono">${c.phone} · id: ${c.id}</div>
+            <div class="row">
+              <button class="accept" onclick="acceptCall('${c.id}')">Take / Accept Call</button>
+              <button class="reject" onclick="rejectCall('${c.id}')">Reject + AI Reply</button>
+            </div>
+          </div>`).join('')
+        : '<p class="sub">No ringing calls right now.</p>';
+
+      const actEl = document.getElementById('activeList');
+      actEl.innerHTML = (data.active || []).length
+        ? data.active.map(c => `
+          <div class="call-item">
+            <div class="row" style="justify-content:space-between">
+              <strong>${c.name || c.phone}</strong>
+              <span class="badge live">${c.status}${c.aiConversation ? ' · Auto-AI Listening' : ''}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;max-height:130px;overflow:auto;">
+              ${(c.transcript || []).slice(-6).map(t => `
+                <div class="mono" style="padding:5px 8px;border-radius:8px;background:${t.role === 'user' ? '#FFFFFF' : '#EDF9F2'};border:1px solid ${t.role === 'user' ? '#E5E3DC' : '#CBEFD9'}">
+                  <strong>${t.role === 'user' ? 'Caller (STT)' : 'AI'}:</strong> ${t.text}
+                </div>`).join('')}
+            </div>
+            <div class="row">
+              <input id="spk_${c.id}" placeholder="Speak or type to send to AI / call..." style="flex:1" onkeydown="if(event.key==='Enter') askAiInCall('${c.id}')" />
+              <button class="accept" onclick="askAiInCall('${c.id}')">AI Reply</button>
+              <button class="primary" onclick="speakCall('${c.id}')">Speak Exact</button>
+              <button class="reject" onclick="hangupCall('${c.id}')">Hangup</button>
+            </div>
+          </div>`).join('')
+        : '<p class="sub">No active calls.</p>';
+
+      const histEl = document.getElementById('historyList');
+      histEl.innerHTML = (data.history || []).slice(0, 8).map(c => `
+        <div class="call-item" style="padding:9px 12px">
+          <div class="row" style="justify-content:space-between">
+            <span><strong>${c.name || c.phone}</strong> <span class="mono">(${c.phone})</span></span>
+            <span class="badge">${c.status}</span>
+          </div>
+          ${c.rejectReply ? `<div class="mono" style="color:var(--green)">Auto-reply (${c.rejectReply.provider}): "${c.rejectReply.text}"</div>` : ''}
+          ${c.lastSpoken ? `<div class="mono">Spoke (${c.lastSpoken.provider} · ${c.lastSpoken.ttsEngine}): "${c.lastSpoken.text}"</div>` : ''}
+        </div>`).join('');
+    }
+
+    async function refreshAll() {
+      const [callsRes, cfgRes] = await Promise.all([api('/api/calls'), api('/api/calls/config')]);
+      if (callsRes.wa) renderWA(callsRes.wa);
+      renderCalls(callsRes);
+      if (cfgRes.config) renderConfig(cfgRes.config);
+    }
+
+    async function connectWA() {
+      logLine('Starting local Go connection...');
+      const r = await api('/api/wa/connect', { method: 'POST' });
+      if (r.status) renderWA(r.status);
+    }
+    async function disconnectWA() {
+      const r = await api('/api/wa/disconnect', { method: 'POST', body: JSON.stringify({ wipeSession: false }) });
+      if (r.status) renderWA(r.status);
+    }
+    async function pairCode() {
+      const phone = document.getElementById('pairPhone').value;
+      const r = await api('/api/wa/pairing-code', { method: 'POST', body: JSON.stringify({ phone }) });
+      document.getElementById('pairOut').textContent = r.success ? `Pairing Code: ${r.code}` : `Error: ${r.error}`;
+    }
+    async function linkVpsPairing() {
+      document.getElementById('pairOut').textContent = 'Generating WhatsApp Linked-Device Pairing Code for VPS number...';
+      const r = await api('/api/vps/link-device', { method: 'POST', body: JSON.stringify({ method: 'pairing' }) });
+      document.getElementById('pairOut').textContent = r.success
+        ? `Pairing Code for ${r.phone}: ${r.code} — ${r.note}`
+        : `Error: ${r.error}`;
+    }
+    async function sendVoiceOtp() {
+      const phone = document.getElementById('otpPhone').value.trim();
+      document.getElementById('otpOut').textContent = 'Placing Voice Call OTP...';
+      const r = await api('/api/otp/call', { method: 'POST', body: JSON.stringify({ phone }) });
+      if (r.success) {
+        const o = r.otpCall;
+        document.getElementById('otpOut').textContent = o.simulated
+          ? `[Local Preview · ${o.ttsEngine} · ${o.ttsDurationMs}ms] Simulated OTP call to ${o.phone} · Code: ${o.previewCode}`
+          : `Calling ${o.phone} (id: ${o.callId}) — answer to hear your 6-digit OTP!`;
+        refreshAll();
+      } else {
+        document.getElementById('otpOut').textContent = `Error: ${r.error}`;
+      }
+    }
+    async function verifyVoiceOtp() {
+      const phone = document.getElementById('otpPhone').value.trim();
+      const code = document.getElementById('otpCodeInput').value.trim();
+      const r = await api('/api/otp/verify', { method: 'POST', body: JSON.stringify({ phone, code }) });
+      document.getElementById('otpOut').textContent = r.verified
+        ? `Verified! Voice OTP matched for ${r.phone}`
+        : `Error: ${r.error}`;
+    }
+    let currentAudio = null;
+    function playWavBase64(b64, onDone) {
+      if (!b64) { if (onDone) onDone(); return; }
+      try {
+        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+        const audio = new Audio(`data:audio/wav;base64,${b64}`);
+        currentAudio = audio;
+        audio.onended = () => { currentAudio = null; if (onDone) onDone(); };
+        audio.onerror = () => { currentAudio = null; if (onDone) onDone(); };
+        audio.play().catch(() => { if (onDone) onDone(); });
+      } catch { if (onDone) onDone(); }
+    }
+
+    async function saveConfig() {
+      const body = {
+        mode: document.getElementById('mode').value,
+        openrouterModel: document.getElementById('orModel').value,
+        businessName: document.getElementById('bizName').value,
+        systemPrompt: document.getElementById('sysPrompt').value,
+        ttsRate: Number(document.getElementById('ttsRate').value) || 135,
+        ttsVoice: document.getElementById('ttsVoice').value || 'Samantha'
+      };
+      const k = document.getElementById('orKey').value.trim();
+      if (k) body.openrouterApiKey = k;
+      const r = await api('/api/calls/config', { method: 'PUT', body: JSON.stringify(body) });
+      if (r.config) {
+        document.getElementById('orKey').value = '';
+        renderConfig(r.config);
+        logLine(`Saved config (speed: ${r.config.ttsRate} WPM).`);
+      }
+    }
+    async function testAi() {
+      document.getElementById('aiTestOut').textContent = 'Synthesizing slow voice preview...';
+      const r = await api('/api/calls/test-ai', { method: 'POST', body: JSON.stringify({ callerName: 'Caller' }) });
+      if (r.success) {
+        document.getElementById('aiTestOut').textContent =
+          `[${r.ai.provider} · ${r.tts.rate} WPM · ${r.tts.durationMs}ms] "${r.ai.text}"`;
+        playWavBase64(r.audioWavBase64);
+      } else {
+        document.getElementById('aiTestOut').textContent = `Error: ${r.error}`;
+      }
+    }
+
+    // Two-Way Interactive Mic AI Call
+    let recognition = null;
+    let micActive = false;
+    let micBusy = false;
+
+    function renderAiTalk(transcript) {
+      const el = document.getElementById('aiTalkThread');
+      el.innerHTML = (transcript || []).map(t => `
+        <div class="call-item" style="background:${t.role === 'user' ? '#FAF9F6' : '#EDF9F2'};border-color:${t.role === 'user' ? '#E5E3DC' : '#CBEFD9'}">
+          <div class="row" style="justify-content:space-between">
+            <strong>${t.role === 'user' ? 'You spoke' : 'AI replied'}</strong>
+            <span class="mono">${t.role === 'assistant' ? `${t.provider || 'ai'} · ${t.ttsRate || 135} WPM` : 'mic'}</span>
+          </div>
+          <div style="font-size:13px">${t.text}</div>
+        </div>`).join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    async function runAiTalkTurn(spokenText) {
+      const clean = String(spokenText || '').trim();
+      if (!clean || micBusy) return;
+      micBusy = true;
+      document.getElementById('micStatus').textContent = `Heard: "${clean}" — AI thinking...`;
+      if (recognition && micActive) { try { recognition.stop(); } catch {} }
+      try {
+        const r = await api('/api/calls/ai-talk', {
+          method: 'POST',
+          body: JSON.stringify({ text: clean, callerName: 'Caller' })
+        });
+        if (r.success) {
+          renderAiTalk(r.transcript);
+          document.getElementById('micStatus').textContent = `AI speaking (${r.tts?.rate || 135} WPM)...`;
+          playWavBase64(r.audioWavBase64, () => {
+            micBusy = false;
+            if (micActive) {
+              document.getElementById('micStatus').textContent = 'Listening — speak now...';
+              startRecognitionLoop();
+            } else {
+              document.getElementById('micStatus').textContent = 'Idle — click "Start Talking (Mic)" or type below.';
+            }
+          });
+          return;
+        }
+        document.getElementById('micStatus').textContent = `Error: ${r.error || 'AI turn failed'}`;
+      } catch (e) {
+        document.getElementById('micStatus').textContent = `Error: ${e.message}`;
+      }
+      micBusy = false;
+      if (micActive) startRecognitionLoop();
+    }
+
+    function startRecognitionLoop() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.getElementById('micStatus').textContent = 'Browser mic SpeechRecognition unsupported — use Chrome/Edge or type below.';
+        micActive = false;
+        document.getElementById('micBtn').textContent = 'Start Talking (Mic)';
+        document.getElementById('micBtn').className = 'accept';
+        return;
+      }
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      const inputEl = document.getElementById('aiTalkInput');
+      recognition.onresult = (ev) => {
+        let interim = '';
+        let finalStr = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0]?.transcript || '';
+          if (ev.results[i].isFinal) finalStr += t;
+          else interim += t;
+        }
+        // Instant live voice-to-text preview inside the AI input box!
+        const liveText = (finalStr || interim).trim();
+        if (inputEl && liveText) inputEl.value = liveText;
+        if (interim && !finalStr) {
+          document.getElementById('micStatus').textContent = `Listening (live): "${interim.trim()}"`;
+        }
+        if (finalStr.trim()) {
+          if (inputEl) inputEl.value = '';
+          runAiTalkTurn(finalStr.trim());
+        }
+      };
+      recognition.onerror = (ev) => {
+        if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+          document.getElementById('micStatus').textContent = `Mic error: ${ev.error}`;
+        }
+      };
+      recognition.onend = () => {
+        if (micActive && !micBusy) {
+          setTimeout(() => { if (micActive && !micBusy) startRecognitionLoop(); }, 200);
+        }
+      };
+      try { recognition.start(); } catch {}
+    }
+
+    async function askAiInCall(id) {
+      const inp = document.getElementById(`spk_${id}`);
+      const text = inp?.value.trim() || '';
+      if (!text) return;
+      inp.value = '';
+      const r = await api(`/api/calls/${id}/turn`, { method: 'POST', body: JSON.stringify({ text }) });
+      logLine(r.success ? `AI replied in ${id}: "${r.reply}"` : `AI turn error: ${r.error}`);
+      refreshAll();
+    }
+
+    function toggleMicCall() {
+      micActive = !micActive;
+      const btn = document.getElementById('micBtn');
+      if (micActive) {
+        btn.textContent = 'Stop AI Mic Call';
+        btn.className = 'reject';
+        document.getElementById('micStatus').textContent = 'Listening — speak now...';
+        startRecognitionLoop();
+      } else {
+        btn.textContent = 'Start Talking (Mic)';
+        btn.className = 'accept';
+        if (recognition) { try { recognition.stop(); } catch {} }
+        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+        document.getElementById('micStatus').textContent = 'Stopped.';
+      }
+    }
+
+    async function sendAiTalkText() {
+      const inp = document.getElementById('aiTalkInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      await runAiTalkTurn(txt);
+    }
+
+    async function resetAiTalk() {
+      await api('/api/calls/ai-talk/reset', { method: 'POST', body: JSON.stringify({}) });
+      document.getElementById('aiTalkThread').innerHTML = '';
+      document.getElementById('micStatus').textContent = 'Conversation cleared.';
+    }
+    async function simulateCall() {
+      const r = await api('/api/calls/simulate', { method: 'POST', body: JSON.stringify({ phone: '+919876543210', name: 'Demo Customer' }) });
+      logLine(`Simulated call: ${r.call?.id} (${r.call?.status})`);
+      refreshAll();
+    }
+    async function acceptCall(id) {
+      const r = await api(`/api/calls/${id}/accept`, { method: 'POST', body: JSON.stringify({ useAi: true }) });
+      logLine(r.success ? `Accepted call ${id}` : `Accept error: ${r.error}`);
+      refreshAll();
+    }
+    async function rejectCall(id) {
+      const r = await api(`/api/calls/${id}/reject`, { method: 'POST', body: JSON.stringify({ sendReply: true, useAi: true }) });
+      logLine(r.success ? `Rejected call ${id}` : `Reject error: ${r.error}`);
+      refreshAll();
+    }
+    async function speakCall(id) {
+      const text = document.getElementById(`spk_${id}`)?.value || '';
+      const r = await api(`/api/calls/${id}/speak`, { method: 'POST', body: JSON.stringify({ text }) });
+      logLine(r.success ? `Spoke into ${id}: "${r.spoken.text}"` : `Speak error: ${r.error}`);
+      refreshAll();
+    }
+    async function hangupCall(id) {
+      await api(`/api/calls/${id}/hangup`, { method: 'POST' });
+      logLine(`Hung up call ${id}`);
+      refreshAll();
+    }
+    async function placeCall() {
+      const phone = document.getElementById('callTarget').value;
+      const r = await api('/api/calls/place', { method: 'POST', body: JSON.stringify({ phone }) });
+      logLine(r.success ? `Placing call ${r.call.id} to ${phone}` : `Place call error: ${r.error}`);
+      refreshAll();
+    }
+
+    // Live SSE stream
+    const es = new EventSource('/api/calls/events');
+    ['snapshot','wa_qr','wa_connected','wa_disconnected','call_incoming','call_active','call_rejected','call_ended','call_listening','call_heard','call_spoke','config_updated'].forEach(ev => {
+      es.addEventListener(ev, (e) => {
+        logLine(`SSE ${ev}`);
+        refreshAll();
+      });
+    });
+
+    refreshAll();
+  </script>
+</body>
+</html>

@@ -61,11 +61,12 @@ type sendResp struct {
 }
 
 type Session struct {
-	ID                string
-	Dir               string
-	IsUserSession     bool
-	onIncomingMessage func(userID, chatJID, phone, pushName, text string)
-	mu                sync.RWMutex
+	ID                  string
+	Dir                 string
+	IsUserSession       bool
+	onIncomingMessage   func(userID, chatJID, phone, pushName, text string)
+	onIncomingVoiceNote func(userID, chatJID, phone, pushName string, audioBytes []byte, mimeType string, durationSec uint32)
+	mu                  sync.RWMutex
 	client            *whatsmeow.Client
 	container         *sqlstore.Container
 	ready             bool
@@ -196,17 +197,10 @@ func (s *Session) Init() error {
 			s.mu.Unlock()
 			_ = os.RemoveAll(s.Dir)
 		case *events.Message:
-			if !s.IsUserSession || s.onIncomingMessage == nil || e == nil || e.Message == nil {
+			if !s.IsUserSession || e == nil || e.Message == nil {
 				return
 			}
 			if e.Info.IsFromMe || e.Info.IsGroup || e.Info.Chat.Server == "broadcast" || e.Info.Chat.Server == "newsletter" {
-				return
-			}
-			text := strings.TrimSpace(e.Message.GetConversation())
-			if text == "" && e.Message.GetExtendedTextMessage() != nil {
-				text = strings.TrimSpace(e.Message.GetExtendedTextMessage().GetText())
-			}
-			if text == "" {
 				return
 			}
 			chatJID := e.Info.Chat.ToNonAD().String()
@@ -237,6 +231,36 @@ func (s *Session) Init() error {
 			// Strip dot-only / punctuation-only WhatsApp privacy push names (e.g. ".")
 			if strings.Trim(pushName, ".-_~•· ") == "" {
 				pushName = ""
+			}
+
+			// Incoming WhatsApp Voice Note (AudioMessage / PTT) -> download & hand off for STT + AI Voice Note Reply
+			if audioMsg := e.Message.GetAudioMessage(); audioMsg != nil && s.onIncomingVoiceNote != nil {
+				vcb := s.onIncomingVoiceNote
+				uid := s.ID
+				mime := audioMsg.GetMimetype()
+				secs := audioMsg.GetSeconds()
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+					defer cancel()
+					data, dlErr := cli.Download(ctx, audioMsg)
+					if dlErr != nil || len(data) == 0 {
+						log.Printf("[WA-GO %s] Voice note download failed: %v", uid, dlErr)
+						return
+					}
+					vcb(uid, chatJID, senderPhone, pushName, data, mime, secs)
+				}()
+				return
+			}
+
+			if s.onIncomingMessage == nil {
+				return
+			}
+			text := strings.TrimSpace(e.Message.GetConversation())
+			if text == "" && e.Message.GetExtendedTextMessage() != nil {
+				text = strings.TrimSpace(e.Message.GetExtendedTextMessage().GetText())
+			}
+			if text == "" {
+				return
 			}
 			cb := s.onIncomingMessage
 			uid := s.ID
@@ -362,12 +386,13 @@ func parseTargetJID(target string, isChannel bool) (types.JID, string) {
 }
 
 type Manager struct {
-	AdmDir            string
-	WaDir             string
-	OnIncomingMessage func(userID, chatJID, phone, pushName, text string)
-	mu                sync.RWMutex
-	adminPool         map[string]*Session
-	userSessions      map[string]*Session
+	AdmDir              string
+	WaDir               string
+	OnIncomingMessage   func(userID, chatJID, phone, pushName, text string)
+	OnIncomingVoiceNote func(userID, chatJID, phone, pushName string, audioBytes []byte, mimeType string, durationSec uint32)
+	mu                  sync.RWMutex
+	adminPool           map[string]*Session
+	userSessions        map[string]*Session
 }
 
 func NewManager(baseDir string) *Manager {
@@ -415,6 +440,7 @@ func (m *Manager) AutoLoad() {
 					s := newSession(id, dir)
 					s.IsUserSession = true
 					s.onIncomingMessage = m.dispatchIncoming
+					s.onIncomingVoiceNote = m.dispatchIncomingVoiceNote
 					m.userSessions[id] = s
 					go func(sess *Session) { _ = sess.Init() }(s)
 				}
@@ -454,6 +480,7 @@ func (m *Manager) GetUserSession(userID string, autoInit bool) *Session {
 		s = newSession(safe, filepath.Join(m.WaDir, safe))
 		s.IsUserSession = true
 		s.onIncomingMessage = m.dispatchIncoming
+		s.onIncomingVoiceNote = m.dispatchIncomingVoiceNote
 		m.userSessions[safe] = s
 	}
 	m.mu.Unlock()
@@ -626,6 +653,59 @@ func (m *Manager) dispatchIncoming(userID, chatJID, phone, pushName, text string
 	if m.OnIncomingMessage != nil {
 		m.OnIncomingMessage(userID, chatJID, phone, pushName, text)
 	}
+}
+
+func (m *Manager) dispatchIncomingVoiceNote(userID, chatJID, phone, pushName string, audioBytes []byte, mimeType string, durationSec uint32) {
+	if m.OnIncomingVoiceNote != nil {
+		m.OnIncomingVoiceNote(userID, chatJID, phone, pushName, audioBytes, mimeType, durationSec)
+	}
+}
+
+// SendVoiceNote uploads an OGG/Opus audio buffer and sends it as a native WhatsApp PTT voice note.
+func (m *Manager) SendVoiceNote(userID, target string, oggBytes []byte, durationSec uint32, waveform []byte) (string, string, error) {
+	if len(oggBytes) < 64 {
+		return "", "", fmt.Errorf("voice note audio is empty")
+	}
+	cli, err := m.getReadyUserClient(userID)
+	if err != nil {
+		return "", "", err
+	}
+	jid, display := parseTargetJID(target, false)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+
+	// Show "recording audio..." presence briefly so it feels natural
+	_ = cli.SendChatPresence(ctx, jid, types.ChatPresenceComposing, types.ChatPresenceMediaAudio)
+	time.Sleep(500 * time.Millisecond)
+
+	uploaded, err := cli.Upload(ctx, oggBytes, whatsmeow.MediaAudio)
+	if err != nil {
+		_ = cli.SendChatPresence(ctx, jid, types.ChatPresencePaused, types.ChatPresenceMediaAudio)
+		return "", display, fmt.Errorf("failed to upload voice note: %w", err)
+	}
+	if durationSec == 0 {
+		durationSec = 3
+	}
+	msg := &waE2E.Message{
+		AudioMessage: &waE2E.AudioMessage{
+			URL:           proto.String(uploaded.URL),
+			DirectPath:    proto.String(uploaded.DirectPath),
+			MediaKey:      uploaded.MediaKey,
+			Mimetype:      proto.String("audio/ogg; codecs=opus"),
+			FileEncSHA256: uploaded.FileEncSHA256,
+			FileSHA256:    uploaded.FileSHA256,
+			FileLength:    proto.Uint64(uint64(len(oggBytes))),
+			Seconds:       proto.Uint32(durationSec),
+			PTT:           proto.Bool(true),
+			Waveform:      waveform,
+		},
+	}
+	resp, err := cli.SendMessage(ctx, jid, msg)
+	_ = cli.SendChatPresence(ctx, jid, types.ChatPresencePaused, types.ChatPresenceMediaAudio)
+	if err != nil {
+		return "", display, err
+	}
+	return resp.ID, display, nil
 }
 
 func IsDisconnectedErr(err error) (*DisconnectedError, bool) {

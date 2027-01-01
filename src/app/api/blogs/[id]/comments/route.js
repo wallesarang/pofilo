@@ -1,7 +1,8 @@
 import { supabase } from "@/lib/supabase";
 import { Resend } from 'resend';
 import { NextResponse } from 'next/server';
-import { jwtVerify } from 'jose';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import { escapeHtml } from '@/lib/adminSecurity';
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
 
@@ -14,17 +15,10 @@ export async function POST(request, context) {
     const body = await request.json();
     let { author_name, content, email, parent_id, is_admin } = body;
 
-    // Secure is_admin check using JWT
+    // Secure is_admin check using hardened JWT verification
     if (is_admin) {
-      try {
-        const token = request.cookies.get('admin_token')?.value;
-        if (!token) throw new Error('No token');
-        const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-        await jwtVerify(token, secret);
-      } catch (err) {
-        // Validation failed, strip admin rights
-        is_admin = false;
-      }
+      const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+      is_admin = await verifyAdminToken(token);
     }
 
     if (!author_name || !content) {
@@ -63,13 +57,13 @@ export async function POST(request, context) {
             subject: `New reply to your comment from ${is_admin ? 'Sarang' : author_name}`,
             html: `
               <div style="font-family: sans-serif; max-w-2xl">
-                <h2>Hi ${parentComment.author_name},</h2>
-                <p><strong>${is_admin ? 'Admin - Sarang' : author_name}</strong> just replied to your comment:</p>
+                <h2>Hi ${escapeHtml(parentComment.author_name)},</h2>
+                <p><strong>${is_admin ? 'Admin - Sarang' : escapeHtml(author_name)}</strong> just replied to your comment:</p>
                 <blockquote style="border-left: 4px solid #ccc; padding-left: 1rem; color: #555;">
-                  ${parentComment.content}
+                  ${escapeHtml(parentComment.content)}
                 </blockquote>
                 <p><strong>Their reply:</strong></p>
-                <p>${content}</p>
+                <p>${escapeHtml(content)}</p>
                 <br/>
                 <a href="${process.env.NEXT_PUBLIC_SITE_URL}/blog/${blogId}" style="display:inline-block; padding: 10px 20px; background: #ff6b1a; color: white; text-decoration: none; border-radius: 5px;">View Comment</a>
               </div>

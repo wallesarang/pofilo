@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { jwtVerify } from 'jose';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 
 let comingSoonCache = { ts: 0, value: false };
 const COMING_SOON_CACHE_TTL_MS = 60 * 1000;
@@ -84,23 +84,13 @@ export async function middleware(request) {
   if (!isSubdomainSkip && subdomain === 'admin') {
     const isAdminLogin = pathname === '/login' || pathname === '/admin/login';
     if (!isAdminLogin) {
-      const token = request.cookies.get('admin_token')?.value;
-      if (!token) {
+      const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+      const valid = await verifyAdminToken(token);
+      if (!valid) {
         const res = NextResponse.redirect(new URL('/login', origin));
+        if (token) res.cookies.delete(ADMIN_COOKIE_NAME);
         res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-        return res;
-      }
-      try {
-        const secretStr = process.env.JWT_SECRET;
-        if (!secretStr) {
-          throw new Error('JWT_SECRET not configured');
-        }
-        const secret = new TextEncoder().encode(secretStr);
-        await jwtVerify(token, secret);
-      } catch {
-        const res = NextResponse.redirect(new URL('/login', origin));
-        res.cookies.delete('admin_token');
-        res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+        res.headers.set('Cache-Control', 'private, no-store');
         return res;
       }
     }
@@ -109,29 +99,20 @@ export async function middleware(request) {
       const targetPath = pathname === '/' ? '/admin' : `/admin${pathname}`;
       const res = NextResponse.rewrite(new URL(targetPath, request.url));
       res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      res.headers.set('Cache-Control', 'private, no-store');
       return res;
     }
   }
 
   // ── Standard Admin Auth (Main Domain fallback) ────────────────────────────────
   if (!subdomain && pathname.startsWith('/admin') && pathname !== '/admin/login') {
-    const token = request.cookies.get('admin_token')?.value;
-    if (!token) {
+    const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+    const valid = await verifyAdminToken(token);
+    if (!valid) {
       const res = NextResponse.redirect(new URL('/admin/login', origin));
+      if (token) res.cookies.delete(ADMIN_COOKIE_NAME);
       res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-      return res;
-    }
-    try {
-      const secretStr = process.env.JWT_SECRET;
-      if (!secretStr) {
-        throw new Error('JWT_SECRET not configured');
-      }
-      const secret = new TextEncoder().encode(secretStr);
-      await jwtVerify(token, secret);
-    } catch {
-      const res = NextResponse.redirect(new URL('/admin/login', origin));
-      res.cookies.delete('admin_token');
-      res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      res.headers.set('Cache-Control', 'private, no-store');
       return res;
     }
   }
@@ -188,6 +169,9 @@ export async function middleware(request) {
   const response = NextResponse.next();
   if (subdomain === 'admin' || pathname.startsWith('/admin') || pathname === '/coming-soon' || pathname === '/offline') {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  if (subdomain === 'admin' || pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
+    response.headers.set('Cache-Control', 'private, no-store');
   }
   return response;
 }

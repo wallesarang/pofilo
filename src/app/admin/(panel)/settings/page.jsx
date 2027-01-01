@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import LoginAlertsPanel from '@/components/admin/LoginAlertsPanel';
 
 export default function AdminSettings() {
   // Password change state
@@ -100,9 +101,9 @@ export default function AdminSettings() {
       setMessage('New passwords do not match.');
       return;
     }
-    if (newPass.length < 8) {
+    if (newPass.length < 12) {
       setStatus('error');
-      setMessage('New password must be at least 8 characters.');
+      setMessage('New password must be at least 12 characters.');
       return;
     }
 
@@ -116,7 +117,7 @@ export default function AdminSettings() {
     const data = await res.json();
     if (res.ok) {
       setStatus('success');
-      setNewValue(data.newPassword);
+      setNewValue('');
       setMessage(data.message);
       setCurrent(''); setNewPass(''); setConfirm('');
     } else {
@@ -643,6 +644,8 @@ export default function AdminSettings() {
           </form>
         </div>
       </div>
+
+      <LoginAlertsPanel />
     </div>
   );
 }

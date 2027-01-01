@@ -119,7 +119,7 @@ export default function WorkspaceHome({
           allMsgs.push({
             date: d,
             key: dayKey(d),
-            isOutbound: m.direction === 'out' || m.direction === 'auto'
+            isOutbound: m.direction === 'out' || m.direction === 'auto' || m.direction === 'ai'
           });
         }
       }
@@ -247,7 +247,7 @@ export default function WorkspaceHome({
     for (const c of filteredLeads) {
       const msgs = Array.isArray(c.messages) ? c.messages : [];
       const hasIn = msgs.some((m) => m.direction === 'in');
-      const hasOut = msgs.some((m) => m.direction === 'out' || m.direction === 'auto');
+      const hasOut = msgs.some((m) => m.direction === 'out' || m.direction === 'auto' || m.direction === 'ai');
       if (hasIn) {
         chatsWithInbound++;
         if (hasOut) chatsReplied++;
@@ -315,40 +315,7 @@ export default function WorkspaceHome({
     if (showToast) showToast(`${auto.name} ${!auto.enabled ? 'turned on' : 'paused'}`);
   };
 
-  // Build SVG path for Messages Area Chart
-  const chartGeom = useMemo(() => {
-    const W = 640;
-    const H = 190;
-    const padX = 16;
-    const padTop = 18;
-    const padBottom = 24;
-    const plotW = W - padX * 2;
-    const plotH = H - padTop - padBottom;
-    const pts = analytics.series;
-    const maxVal = Math.max(4, ...pts.map((p) => p.messages));
-
-    const coords = pts.map((p, i) => {
-      const x = pts.length <= 1 ? padX + plotW / 2 : padX + (i / (pts.length - 1)) * plotW;
-      const y = padTop + plotH - (p.messages / maxVal) * plotH;
-      const yOut = padTop + plotH - (p.outbound / maxVal) * plotH;
-      return { ...p, x, y, yOut };
-    });
-
-    const linePath = coords
-      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-      .join(' ');
-    const areaPath =
-      coords.length > 0
-        ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
-        : '';
-
-    const outLinePath = coords
-      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yOut.toFixed(1)}`)
-      .join(' ');
-
-    return { W, H, padTop, plotH, maxVal, coords, linePath, areaPath, outLinePath };
-  }, [analytics.series]);
-
+  const maxMsgsBar = Math.max(4, ...analytics.series.map((s) => s.messages));
   const maxLeadsBar = Math.max(3, ...analytics.series.map((s) => s.leads));
   const totalTags = analytics.tagBreakdown.reduce((s, t) => s + t.count, 0);
 
@@ -629,111 +596,73 @@ export default function WorkspaceHome({
             </div>
           </div>
 
-          <div className="relative w-full">
-            <svg viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`} className="w-full h-[195px] overflow-visible">
-              <defs>
-                <linearGradient id="whapeMsgFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#128C4A" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#128C4A" stopOpacity="0.01" />
-                </linearGradient>
-              </defs>
-
-              {/* Horizontal Grid Lines */}
-              {[0, 0.25, 0.5, 0.75, 1].map((t, idx) => {
-                const y = chartGeom.padTop + chartGeom.plotH * t;
-                const val = Math.round(chartGeom.maxVal * (1 - t));
-                return (
-                  <g key={idx}>
-                    <line
-                      x1={12}
-                      x2={chartGeom.W - 12}
-                      y1={y}
-                      y2={y}
-                      stroke="#F0EFEA"
-                      strokeDasharray={idx === 4 ? undefined : '3 3'}
-                    />
-                    <text x={0} y={y + 3} fontSize="9.5" fill="#A8A59C" fontFamily="monospace">
-                      {val}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Area + Lines */}
-              {chartGeom.areaPath && <path d={chartGeom.areaPath} fill="url(#whapeMsgFill)" />}
-              {chartGeom.linePath && (
-                <path d={chartGeom.linePath} fill="none" stroke="#128C4A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-              {chartGeom.outLinePath && (
-                <path d={chartGeom.outLinePath} fill="none" stroke="#171614" strokeWidth="1.6" strokeDasharray="4 3" strokeLinecap="round" />
-              )}
-
-              {/* Interactive Points */}
-              {chartGeom.coords.map((pt, i) => {
-                const showLabel =
-                  chartGeom.coords.length <= 10 ||
-                  i === 0 ||
-                  i === chartGeom.coords.length - 1 ||
-                  i % Math.ceil(chartGeom.coords.length / 6) === 0;
+          {/* Normal, Clean Bar Graph (Fixed-height footer — zero cursor jump or time flicker) */}
+          <div className="w-full">
+            <div className="h-[185px] flex items-end gap-1.5 pt-5 pb-1 px-1 border-b border-[#EFECE4]">
+              {analytics.series.map((pt, i) => {
+                const totalPct = pt.messages === 0 ? 4 : Math.max(8, Math.round((pt.messages / maxMsgsBar) * 100));
+                const outPct = pt.outbound === 0 ? 0 : Math.max(6, Math.round((pt.outbound / maxMsgsBar) * 100));
                 const active = hoverIdx === i;
+                const showLabel =
+                  analytics.series.length <= 10 ||
+                  i === 0 ||
+                  i === analytics.series.length - 1 ||
+                  i % Math.ceil(analytics.series.length / 6) === 0;
                 return (
-                  <g
+                  <div
                     key={pt.key}
                     onMouseEnter={() => setHoverIdx(i)}
                     onMouseLeave={() => setHoverIdx(null)}
-                    className="cursor-pointer"
+                    className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 cursor-pointer select-none"
                   >
-                    <rect
-                      x={pt.x - 12}
-                      y={chartGeom.padTop}
-                      width={24}
-                      height={chartGeom.plotH}
-                      fill="transparent"
-                    />
-                    {active && (
-                      <line
-                        x1={pt.x}
-                        x2={pt.x}
-                        y1={chartGeom.padTop}
-                        y2={chartGeom.padTop + chartGeom.plotH}
-                        stroke="#128C4A"
-                        strokeOpacity="0.35"
-                        strokeDasharray="3 2"
+                    <span
+                      className={`text-[10px] font-mono h-3.5 leading-none ${
+                        active ? 'text-[#171614] font-bold' : pt.messages > 0 ? 'text-[#66635B]' : 'text-transparent'
+                      }`}
+                    >
+                      {pt.messages}
+                    </span>
+                    <div className="w-full flex-1 flex items-end justify-center gap-0.5 px-0.5">
+                      <div
+                        style={{ height: `${totalPct}%` }}
+                        className={`flex-1 max-w-[20px] rounded-t-md transition-colors ${
+                          pt.messages > 0
+                            ? active
+                              ? 'bg-[#0F763E]'
+                              : 'bg-[#128C4A]'
+                            : 'bg-[#EFECE4]'
+                        }`}
                       />
-                    )}
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={active ? 5 : pt.messages > 0 ? 3.2 : 2}
-                      fill={active ? '#128C4A' : '#FFFFFF'}
-                      stroke="#128C4A"
-                      strokeWidth="2"
-                    />
-                    {showLabel && (
-                      <text
-                        x={pt.x}
-                        y={chartGeom.H - 4}
-                        textAnchor="middle"
-                        fontSize="9.5"
-                        fill="#8E8B82"
-                        fontFamily="monospace"
-                      >
-                        {pt.label}
-                      </text>
-                    )}
-                  </g>
+                      {outPct > 0 && (
+                        <div
+                          style={{ height: `${outPct}%` }}
+                          className={`flex-1 max-w-[14px] rounded-t-md transition-colors ${
+                            active ? 'bg-[#171614]' : 'bg-[#42403B]/75'
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <span className="text-[9.5px] font-mono text-[#8E8B82] h-3.5 leading-none truncate max-w-full">
+                      {showLabel ? pt.label : ''}
+                    </span>
+                  </div>
                 );
               })}
-            </svg>
+            </div>
 
-            {hoverIdx !== null && chartGeom.coords[hoverIdx] && (
-              <div className="mt-2 px-3 py-1.5 rounded-xl bg-[#171614] text-white text-[11px] inline-flex items-center gap-3 font-mono">
-                <span className="text-[#25D366] font-semibold">{chartGeom.coords[hoverIdx].label}</span>
-                <span>Total: {chartGeom.coords[hoverIdx].messages}</span>
-                <span>In: {chartGeom.coords[hoverIdx].incoming}</span>
-                <span>Out: {chartGeom.coords[hoverIdx].outbound}</span>
-              </div>
-            )}
+            <div className="pt-2.5 h-8 flex items-center justify-between text-[11px] font-mono text-[#66635B]">
+              {hoverIdx !== null && analytics.series[hoverIdx] ? (
+                <div className="flex items-center gap-3 text-[#171614]">
+                  <span className="font-semibold text-[#128C4A]">{analytics.series[hoverIdx].label}</span>
+                  <span>Total: {analytics.series[hoverIdx].messages}</span>
+                  <span>In: {analytics.series[hoverIdx].incoming}</span>
+                  <span>Out: {analytics.series[hoverIdx].outbound}</span>
+                </div>
+              ) : (
+                <span className="font-sans text-[#8E8B82]">Hover any bar to inspect daily message totals</span>
+              )}
+              <span className="text-[#8E8B82]">{activeRange.label}</span>
+            </div>
           </div>
         </div>
 

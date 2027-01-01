@@ -1,19 +1,11 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch {
-    return false;
-  }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export async function POST(request) {
@@ -27,6 +19,12 @@ export async function POST(request) {
 
     if (!file) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
+    }
+    if (!String(file.name || '').toLowerCase().endsWith('.apk')) {
+      return NextResponse.json({ error: 'Only .apk files are allowed' }, { status: 400 });
+    }
+    if (file.size > 150 * 1024 * 1024) {
+      return NextResponse.json({ error: 'APK exceeds 150 MB limit' }, { status: 400 });
     }
 
     // Check environment variables

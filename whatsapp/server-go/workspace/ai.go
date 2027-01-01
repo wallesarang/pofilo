@@ -109,12 +109,13 @@ var aiPool = &poolState{
 }
 
 type AIConfig struct {
-	Configured          bool     `json:"configured"`          // True once user finishes step-by-step setup wizard
-	Enabled             bool     `json:"enabled"`             // Fallback AI when no automation matches
-	BillingMode         string   `json:"billingMode"`         // "managed" | "byok"
-	Provider            string   `json:"provider"`            // "whape_lite" | "whape_pro" | "whape_max" | BYOK providers
-	Model               string   `json:"model"`               // Model ID
-	APIKey              string   `json:"apiKey,omitempty"`    // BYOK key stored 0600 on disk; stripped in SafeView
+	Configured          bool     `json:"configured"`                   // True once user finishes step-by-step setup wizard
+	Enabled             bool     `json:"enabled"`                      // Fallback AI when no automation matches
+	VoiceNoteAutoReply  *bool    `json:"voiceNoteAutoReply,omitempty"` // Reply to incoming voice notes with a voice note (defaults true)
+	BillingMode         string   `json:"billingMode"`                  // "managed" | "byok"
+	Provider            string   `json:"provider"`                     // "whape_lite" | "whape_pro" | "whape_max" | BYOK providers
+	Model               string   `json:"model"`                        // Model ID
+	APIKey              string   `json:"apiKey,omitempty"`             // BYOK key stored 0600 on disk; stripped in SafeView
 	SystemPrompt        string   `json:"systemPrompt"`
 	FAQs                string   `json:"faqs"`
 	IncludeCatalog      bool     `json:"includeCatalog"`
@@ -132,6 +133,7 @@ type AIConfig struct {
 type SafeAIConfig struct {
 	Configured          bool     `json:"configured"`
 	Enabled             bool     `json:"enabled"`
+	VoiceNoteAutoReply  bool     `json:"voiceNoteAutoReply"`
 	BillingMode         string   `json:"billingMode"`
 	Provider            string   `json:"provider"`
 	Model               string   `json:"model"`
@@ -371,10 +373,14 @@ func (m *Manager) GetSafeAIConfig(rawUID string, serverKeys ServerAIKeys) (SafeA
 	serverKeys = m.EffectiveServerKeys(serverKeys)
 	managed := serverKeys.ManagedList()
 	price := ModelPriceINR(cfg.Provider, serverKeys.EffectivePrice())
+	if cfg.BillingMode == "byok" {
+		price = DefaultAIPricePerReplyINR
+	}
 	estCost := math.Round(float64(cfg.TotalManagedReplies)*price*100) / 100
 	return SafeAIConfig{
 		Configured:          cfg.Configured,
 		Enabled:             cfg.Enabled,
+		VoiceNoteAutoReply:  cfg.VoiceNoteAutoReply == nil || *cfg.VoiceNoteAutoReply,
 		BillingMode:         cfg.BillingMode,
 		Provider:            cfg.Provider,
 		Model:               cfg.Model,
@@ -399,19 +405,20 @@ func (m *Manager) GetSafeAIConfig(rawUID string, serverKeys ServerAIKeys) (SafeA
 }
 
 type AIConfigUpdate struct {
-	Configured       *bool    `json:"configured,omitempty"`
-	Enabled          bool     `json:"enabled"`
-	BillingMode      string   `json:"billingMode"` // "managed" | "byok"
-	Provider         string   `json:"provider"`
-	Model            string   `json:"model"`
-	APIKey           string   `json:"apiKey"`
-	ClearKey         bool     `json:"clearKey"`
-	SystemPrompt     string   `json:"systemPrompt"`
-	FAQs             string   `json:"faqs"`
-	IncludeCatalog   bool     `json:"includeCatalog"`
-	HandoverKeywords []string `json:"handoverKeywords"`
-	HandoverMessage  string   `json:"handoverMessage"`
-	MaxDailyReplies  int      `json:"maxDailyReplies"`
+	Configured         *bool    `json:"configured,omitempty"`
+	Enabled            bool     `json:"enabled"`
+	VoiceNoteAutoReply *bool    `json:"voiceNoteAutoReply,omitempty"`
+	BillingMode        string   `json:"billingMode"` // "managed" | "byok"
+	Provider           string   `json:"provider"`
+	Model              string   `json:"model"`
+	APIKey             string   `json:"apiKey"`
+	ClearKey           bool     `json:"clearKey"`
+	SystemPrompt       string   `json:"systemPrompt"`
+	FAQs               string   `json:"faqs"`
+	IncludeCatalog     bool     `json:"includeCatalog"`
+	HandoverKeywords   []string `json:"handoverKeywords"`
+	HandoverMessage    string   `json:"handoverMessage"`
+	MaxDailyReplies    int      `json:"maxDailyReplies"`
 }
 
 func (m *Manager) SaveAIConfig(rawUID string, upd AIConfigUpdate, serverKeys ServerAIKeys) (SafeAIConfig, error) {
@@ -431,14 +438,21 @@ func (m *Manager) SaveAIConfig(rawUID string, upd AIConfigUpdate, serverKeys Ser
 	}
 
 	prov := strings.ToLower(strings.TrimSpace(upd.Provider))
+	if prov == "chatgpt" {
+		prov = "openai"
+	}
 	switch prov {
-	case "whape_lite", "whape_pro", "whape_max", "gemini", "claude", "yc", "openrouter", "groq", "openai", "deepseek":
+	case "whape_lite", "whape_pro", "whape_max", "gemini", "claude", "anthropic", "yc", "openrouter", "groq", "openai", "deepseek":
 	default:
 		prov = "whape_lite"
 	}
 	model := clipText(upd.Model, 100)
 	if model == "" {
-		model = prov
+		if mode == "byok" {
+			_, model = providerEndpointAndDefaultModel(prov)
+		} else {
+			model = prov
+		}
 	}
 
 	if upd.Configured != nil {
@@ -447,6 +461,10 @@ func (m *Manager) SaveAIConfig(rawUID string, upd AIConfigUpdate, serverKeys Ser
 		cur.Configured = true
 	}
 	cur.Enabled = upd.Enabled
+	if upd.VoiceNoteAutoReply != nil {
+		v := *upd.VoiceNoteAutoReply
+		cur.VoiceNoteAutoReply = &v
+	}
 	cur.BillingMode = mode
 	cur.Provider = prov
 	cur.Model = model
@@ -545,7 +563,14 @@ func callOpenAICompatible(provider, model, apiKey string, messages []chatMsgPayl
 }
 
 func callOpenAICompatibleOpts(provider, model, apiKey string, messages []chatMsgPayload, maxTokens int, temp float64, timeout time.Duration) (string, int, error) {
-	endpoint, defModel := providerEndpointAndDefaultModel(provider)
+	prov := strings.ToLower(strings.TrimSpace(provider))
+	if prov == "chatgpt" {
+		prov = "openai"
+	}
+	if prov == "anthropic" || prov == "claude" {
+		return callAnthropicMessages(model, apiKey, messages, maxTokens, temp, timeout)
+	}
+	endpoint, defModel := providerEndpointAndDefaultModel(prov)
 	if model == "" || model == "auto-fast" {
 		model = defModel
 	}
@@ -619,7 +644,7 @@ func callOpenAICompatibleOpts(provider, model, apiKey string, messages []chatMsg
 }
 
 // GenerateAIReply executes either:
-// - BYOK mode (user's own key, ₹0 Whape charge), OR
+// - BYOK mode (generation is free; delivery is metered separately), OR
 // - Managed mode (multi-key round-robin pool with automatic cooldown & cross-provider failover, ₹0.10/reply).
 func (m *Manager) GenerateAIReply(
 	rawUID string,
@@ -648,7 +673,7 @@ func (m *Manager) GenerateAIReply(
 		}, nil
 	}
 
-	if countUsage && cfg.MaxDailyReplies > 0 && cfg.UsedToday >= cfg.MaxDailyReplies {
+	if countUsage && cfg.BillingMode != "byok" && cfg.MaxDailyReplies > 0 && cfg.UsedToday >= cfg.MaxDailyReplies {
 		return AIResult{}, fmt.Errorf("Daily AI reply limit (%d) reached.", cfg.MaxDailyReplies)
 	}
 
@@ -713,15 +738,18 @@ func (m *Manager) GenerateAIReply(
 	}
 	messages = append(messages, chatMsgPayload{Role: "user", Content: clipText(customerMsg, 800)})
 
-	// MODE A: BYOK (User's own API key -> ₹0 Whape charge)
+	// MODE A: Third-party own API key (unlimited messages, metered at ₹0.10/message sent)
 	if cfg.BillingMode == "byok" {
 		userKey := strings.TrimSpace(cfg.APIKey)
 		if userKey == "" {
-			return AIResult{}, fmt.Errorf("Paste your own API key in AI Replies settings, or switch to Whape AI mode.")
+			return AIResult{}, fmt.Errorf("Paste your API key in Connectors or Wapp AI settings, or switch to Whape AI mode.")
 		}
-		prov := cfg.Provider
+		prov := strings.ToLower(strings.TrimSpace(cfg.Provider))
 		if prov == "" || prov == "auto" {
 			prov = "openrouter"
+		}
+		if prov == "chatgpt" {
+			prov = "openai"
 		}
 		_, defModel := providerEndpointAndDefaultModel(prov)
 		mdl := cfg.Model
@@ -731,9 +759,6 @@ func (m *Manager) GenerateAIReply(
 		reply, _, callErr := callOpenAICompatible(prov, mdl, userKey, messages)
 		if callErr != nil {
 			return AIResult{}, fmt.Errorf("AI error (%s): %s", prov, serverKeys.ScrubSecrets(callErr.Error(), userKey))
-		}
-		if countUsage {
-			m.incrementAIUsage(rawUID, false)
 		}
 		return AIResult{
 			Reply:       reply,

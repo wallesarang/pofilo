@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
+import { verifyAdminToken } from '@/lib/auth';
+import { applyVisitFilters, fetchVisitPages, requireAnalyticsResult, istDayKey, istDateRange, countActiveSessions } from '@/lib/analyticsQueries';
 import { supabase } from '@/lib/supabase';
 import { getContinent } from '@/lib/utils/continent';
 import { isLoopbackOrPrivateIp, isExcludedAdminIp, normalizeIp } from '@/lib/getClientIp';
 
-export const maxDuration = 10;
+export const maxDuration = 30;
+export const dynamic = 'force-dynamic';
 
 let statsResponseCache = new Map();
 const STATS_CACHE_TTL_MS = 15 * 1000; // 15s cache to prevent repeated heavy CPU aggregation
@@ -153,11 +155,7 @@ async function isAdmin() {
   const store = await cookies();
   const token = store.get('admin_token')?.value;
   if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch { return false; }
+  return verifyAdminToken(token);
 }
 
 export async function GET(request) {
@@ -165,12 +163,28 @@ export async function GET(request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const missing = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter(name => !process.env[name]);
+  if (missing.length) {
+    return NextResponse.json({ error: 'Analytics database configuration is missing.', missing }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  try {
+    const response = await loadStats(request);
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  } catch (error) {
+    console.error('[Analytics stats]', error.message, error.code || '');
+    return NextResponse.json({ error: 'Analytics could not be loaded. Check the database connection, schema and permissions. No new totals could be verified.' }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+}
+
+async function loadStats(request) {
   const { searchParams } = new URL(request.url);
-  const siteFilter = (searchParams.get('site') || 'portfolio').toLowerCase(); // 'portfolio' | 'qrwalla' | 'all'
+  const siteFilter = (searchParams.get('site') || 'portfolio').toLowerCase();
+  if (!['portfolio', 'qrwalla', 'whape', 'all'].includes(siteFilter)) return NextResponse.json({ error: 'Invalid site filter' }, { status: 400 }); // 'portfolio' | 'qrwalla' | 'all'
   const monthStr = searchParams.get('month');
   const yearStr = searchParams.get('year');
-  const logPage = parseInt(searchParams.get('logPage') || '1', 10);
-  const logLimit = Math.min(parseInt(searchParams.get('logLimit') || '50', 10), 200);
+  const logPage = Math.max(1, parseInt(searchParams.get('logPage') || '1', 10) || 1);
+  const logLimit = Math.max(1, Math.min(parseInt(searchParams.get('logLimit') || '50', 10) || 50, 200));
   const forceFresh = searchParams.get('fresh') === '1';
 
   const cacheKey = `${siteFilter}-${yearStr || 'all'}-${monthStr || 'all'}-${logPage}-${logLimit}`;
@@ -185,15 +199,14 @@ export async function GET(request) {
   let filterStart = null;
   let filterEnd = null;
 
+  if (monthStr && !yearStr) return NextResponse.json({ error: 'Choose a year when filtering by month.' }, { status: 400 });
   if (yearStr) {
-    const y = parseInt(yearStr, 10);
-    if (monthStr) {
-      const m = parseInt(monthStr, 10) - 1; // 0-indexed
-      filterStart = new Date(y, m, 1).toISOString();
-      filterEnd = new Date(y, m + 1, 1).toISOString();
-    } else {
-      filterStart = new Date(y, 0, 1).toISOString();
-      filterEnd = new Date(y + 1, 0, 1).toISOString();
+    try {
+      const range = istDateRange(yearStr, monthStr);
+      filterStart = range.start;
+      filterEnd = range.end;
+    } catch {
+      return NextResponse.json({ error: 'Invalid analytics date filter.' }, { status: 400 });
     }
   }
 
@@ -201,45 +214,15 @@ export async function GET(request) {
   const nowIst = new Date(Date.now() + IST_OFFSET_MS);
   const todayStart    = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate(), 0, 0, 0, 0) - IST_OFFSET_MS);
   const oneYearAgo    = new Date(); oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-  const fiveMinsAgo   = new Date(); fiveMinsAgo.setMinutes(fiveMinsAgo.getMinutes() - 5);
 
   // Pagination offset for logs
   const logOffset = (logPage - 1) * logLimit;
 
-  function applySiteFilter(q) {
-    let query = q;
-    if (siteFilter === 'qrwalla') {
-      query = query.ilike('page', 'qrwalla.in%');
-    } else if (siteFilter === 'whape') {
-      query = query
-        .or('page.ilike.whape.5araang.in%,page.ilike.%whape%,page.ilike.%5175%,page.ilike.%wapi%,page.ilike.%wacapi%')
-        .gte('created_at', '2026-11-19T00:00:00Z')
-        .not('page', 'ilike', '%open-source%')
-        .not('page', 'ilike', '%projects%')
-        .not('page', 'ilike', '%resume%');
-    } else if (siteFilter === 'portfolio') {
-      query = query
-        .not('page', 'ilike', 'qrwalla.in%')
-        .not('page', 'ilike', '%whape%')
-        .not('page', 'ilike', '%5175%')
-        .not('page', 'ilike', '%wapi%')
-        .not('page', 'ilike', '%wacapi%');
-    }
-    // Block all localhost and dev records from admin analytics & stats
-    query = query
-      .neq('city', 'Localhost')
-      .neq('country', 'Dev')
-      .neq('source', 'localhost')
-      .not('referrer', 'ilike', '%localhost%')
-      .not('referrer', 'ilike', '%127.0.0.1%')
-      .not('referrer', 'ilike', '%:5173%')
-      .not('referrer', 'ilike', '%:3000%');
-    return query;
-  }
+  const applySiteFilter = query => applyVisitFilters(query, siteFilter);
 
   let totalVisitsQuery = applySiteFilter(supabase.from('visits').select('*', { count: 'exact', head: true }));
   let todayVisitsQuery = applySiteFilter(supabase.from('visits').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()));
-  let activeUsersQuery = applySiteFilter(supabase.from('visits').select('*', { count: 'exact', head: true }).gte('created_at', fiveMinsAgo.toISOString()));
+  const activeUsersQuery = supabase.from('settings').select('value').eq('key', 'active_sessions').limit(1);
   let totalClicksQuery = supabase.from('ad_clicks').select('*', { count: 'exact', head: true });
   let totalReviewsQuery = supabase.from('reviews').select('*', { count: 'exact', head: true });
   let totalLogsQuery = applySiteFilter(supabase.from('visits').select('*', { count: 'exact', head: true }));
@@ -257,50 +240,16 @@ export async function GET(request) {
 
   // ── Consolidated single-pass visit fetcher (avoids duplicate 50k-row loops) ──
   async function fetchConsolidatedVisits(fStart, fEnd) {
-    const records = [];
-    const pageSize = 1000;
-    let from = 0;
-    while (true) {
-      let q = applySiteFilter(
-        supabase
-          .from('visits')
-          .select('created_at, page, source, referrer, useragent, country, continent')
-      )
-        .order('created_at', { ascending: false })
-        .range(from, from + pageSize - 1);
-
-      if (fStart && fEnd) {
-        q = q.gte('created_at', fStart).lt('created_at', fEnd);
-      }
-
-      const { data, error } = await q;
-      if (error || !data || data.length === 0) break;
-      records.push(...data);
-      if (data.length < pageSize) break;
-      from += pageSize;
-      if (from >= 10000) break; // capped at 10k rows to keep Vercel Fluid CPU low
-    }
-    return records;
+    return fetchVisitPages((from, to) => {
+      let query = applySiteFilter(supabase.from('visits')
+        .select('created_at, page, source, referrer, useragent, country, continent'))
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to);
+      if (fStart && fEnd) query = query.gte('created_at', fStart).lt('created_at', fEnd);
+      return query;
+    });
   }
 
-  const [
-    { count: totalVisits },
-    { count: todayVisits },
-    { count: totalClicks },
-    { count: totalReviews },
-    { count: activeUsers },
-    { count: totalLogs },
-    { data: topSearches },
-    { data: recentVisits },
-    { data: allClicks },
-    allVisits,
-    { count: qrwallaTotalVisits },
-    { count: qrwallaTodayVisits },
-    { count: totalQrCodes },
-    { count: totalQrScans },
-    { count: totalQrUsers },
-    recentQrUsers,
-  ] = await Promise.all([
+  const results = await Promise.all([
     totalVisitsQuery,
     todayVisitsQuery,
     totalClicksQuery,
@@ -311,8 +260,8 @@ export async function GET(request) {
     recentVisitsQuery,
     allClicksQuery,
     fetchConsolidatedVisits(filterStart, filterEnd),
-    supabase.from('visits').select('*', { count: 'exact', head: true }).ilike('page', 'qrwalla.in%'),
-    supabase.from('visits').select('*', { count: 'exact', head: true }).ilike('page', 'qrwalla.in%').gte('created_at', todayStart.toISOString()),
+    applyVisitFilters(supabase.from('visits').select('*', { count: 'exact', head: true }), 'qrwalla'),
+    applyVisitFilters(supabase.from('visits').select('*', { count: 'exact', head: true }), 'qrwalla').gte('created_at', todayStart.toISOString()),
     siteFilter === 'qrwalla'
       ? supabase.from('dynamic_qr_codes').select('*', { count: 'exact', head: true }).neq('title', '[DELETED]')
       : Promise.resolve({ count: 0 }),
@@ -327,6 +276,31 @@ export async function GET(request) {
       : Promise.resolve({ data: [] }),
   ]);
 
+  const labels = ['total visits', 'today visits', 'clicks', 'reviews', 'active users', 'visit log count', 'searches', 'recent visits', 'click details', 'history', 'QRWALLA total', 'QRWALLA today', 'QR codes', 'QR scans', 'QR users', 'recent QR users'];
+  results.forEach((result, index) => {
+    if (index !== 9) requireAnalyticsResult(result, labels[index], { count: [0, 1, 2, 3, 5, 10, 11, 12, 13, 14].includes(index) });
+  });
+  const [
+    { count: totalVisits },
+    { count: todayVisits },
+    { count: totalClicks },
+    { count: totalReviews },
+    activeSessionResult,
+    { count: totalLogs },
+    { data: topSearches },
+    { data: recentVisits },
+    { data: allClicks },
+    allVisits,
+    { count: qrwallaTotalVisits },
+    { count: qrwallaTodayVisits },
+    { count: totalQrCodes },
+    { count: totalQrScans },
+    { count: totalQrUsers },
+    recentQrUsers,
+  ] = results;
+
+  const activeUsers = countActiveSessions(activeSessionResult.data?.[0]?.value, siteFilter);
+
   const chartSinceIso = filterStart || oneYearAgo.toISOString();
   const allChartVisits = allVisits.filter(v => v.created_at && v.created_at >= chartSinceIso);
 
@@ -337,7 +311,7 @@ export async function GET(request) {
     for (let i = numDays - 1; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
-      days.push(d.toISOString().split('T')[0]);
+      days.push(istDayKey(d));
     }
     return days;
   }
@@ -345,11 +319,11 @@ export async function GET(request) {
   // ── Helper to generate continuous month list (strictly sorted) ────────────
   function getContinuousMonths(numMonths) {
     const months = [];
-    const now = new Date();
+    const now = new Date(Date.now() + IST_OFFSET_MS);
     for (let i = numMonths - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const yyyy = d.getUTCFullYear();
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
       months.push(`${yyyy}-${mm}`);
     }
     return months;
@@ -545,6 +519,9 @@ export async function GET(request) {
 
   const payload = {
     site:               siteFilter,
+    generatedAt: new Date().toISOString(),
+    dateRange: { start: filterStart, end: filterEnd },
+    historyRows: allVisits.length,
     totalVisits:        totalVisits        || 0,
     todayVisits:        todayVisits        || 0,
     qrwallaTotalVisits: qrwallaTotalVisits || 0,

@@ -53,16 +53,18 @@ type ConnectorsConfig struct {
 	GoogleSheet   GoogleSheetConnector   `json:"googleSheet"`
 	WhatsAppAlert WhatsAppAlertConnector `json:"whatsappAlert"`
 	Databases     DatabaseConnectors     `json:"databases"`
+	AIModels      AIModelConnectors      `json:"aiModels"`
 	UpdatedAt     string                 `json:"updatedAt"`
 }
 
-// Safe returns a copy with private Google OAuth tokens and DB secrets stripped for HTTP JSON responses.
+// Safe returns a copy with private Google OAuth tokens, DB secrets, and AI keys stripped for HTTP JSON responses.
 func (c ConnectorsConfig) Safe() ConnectorsConfig {
 	out := c
 	out.GoogleSheet.AccessToken = ""
 	out.GoogleSheet.RefreshToken = ""
 	out.GoogleSheet.TokenExpiry = ""
 	out.Databases = out.Databases.Safe()
+	out.AIModels = out.AIModels.Safe()
 	return out
 }
 
@@ -96,6 +98,7 @@ func defaultConnectors() ConnectorsConfig {
 			NotifyHandover:  true,
 		},
 		Databases: defaultDatabaseConnectors(),
+		AIModels:  defaultAIModelConnectors(),
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 }
@@ -132,6 +135,7 @@ func (m *Manager) GetConnectors(rawUID string) (ConnectorsConfig, error) {
 	}
 	cfg.GoogleSheet.Connected = (cfg.GoogleSheet.GoogleConnected && cfg.GoogleSheet.SpreadsheetID != "") || cfg.GoogleSheet.WebhookURL != ""
 	cfg.Databases = normalizeDatabaseConnectors(cfg.Databases)
+	cfg.AIModels = normalizeAIModelConnectors(cfg.AIModels)
 	return cfg, nil
 }
 

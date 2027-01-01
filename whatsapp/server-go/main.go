@@ -450,12 +450,17 @@ func main() {
 		if !qrReady && !metaReady {
 			return "", "", "", fmt.Errorf("Connect your WhatsApp (QR or Meta Verified Cloud API) in the workspace before sending")
 		}
-		quota, err := database.CheckAndIncrementQuota(uid, true)
-		if err != nil {
-			return "", "", "", err
-		}
-		if !quota.Allowed {
-			return "", "", "", fmt.Errorf("Daily message limit reached")
+		ownKey := wsMgr.UsesOwnAIKey(uid)
+		quota := &db.QuotaResult{Allowed: true, Limit: -1, Remaining: -1}
+		if !ownKey {
+			var err error
+			quota, err = database.CheckAndIncrementQuota(uid, true)
+			if err != nil {
+				return "", "", "", err
+			}
+			if !quota.Allowed {
+				return "", "", "", fmt.Errorf("Daily message limit reached")
+			}
 		}
 		var id, recipient, mode string
 		var sendErr error
@@ -478,10 +483,13 @@ func main() {
 			sendErr = fmt.Errorf("WhatsApp Channels require QR WhatsApp connection")
 		}
 		if sendErr != nil {
-			if err := database.ReleaseQuota(quota); err != nil {
-				log.Printf("[Quota] Release failed for %s: %v", uid, err)
+			if !ownKey {
+				if err := database.ReleaseQuota(quota); err != nil {
+					log.Printf("[Quota] Release failed for %s: %v", uid, err)
+				}
 			}
 		} else {
+			wsMgr.RecordBYOKMessageSent(uid, "whatsapp", message)
 			eventBroker.Publish(uid, "message_sent", map[string]any{
 				"recipient": recipient,
 				"mode":      mode,
@@ -552,7 +560,7 @@ func main() {
 		actions, matchedName := wsMgr.RunIncomingWorkflow(userID, replyTarget, phone, pushName, text, isNew)
 
 		preStats, statsErr := database.GetUserStats(userID, true)
-		if statsErr != nil || (!preStats.IsUnlimited && preStats.RemainingToday <= 0) {
+		if statsErr != nil || (!wsMgr.UsesOwnAIKey(userID) && !preStats.IsUnlimited && preStats.RemainingToday <= 0) {
 			return
 		}
 		isProPlan := strings.EqualFold(preStats.Profile.Plan, "pro")
@@ -740,6 +748,64 @@ func main() {
 		}
 	}
 
+	// Incoming WhatsApp Voice Note -> STT -> AI Reply -> Native OGG/Opus Voice Note Reply (NOT text!)
+	waMgr.OnIncomingVoiceNote = func(userID, chatJID, phone, pushName string, audioBytes []byte, mimeType string, durationSec uint32) {
+		replyTarget := chatJID
+		if replyTarget == "" {
+			replyTarget = phone
+		}
+		if !canAutoReply(userID, replyTarget) {
+			return
+		}
+		history, handoverPaused := wsMgr.GetContactHistoryAndHandover(userID, replyTarget, phone)
+		if handoverPaused {
+			_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", "🎤 [Voice Note]")
+			return
+		}
+
+		aiCfg, aiErr := wsMgr.GetAIConfig(userID)
+		if aiErr != nil || !aiCfg.Enabled || !aiCfg.Configured || (aiCfg.VoiceNoteAutoReply != nil && !*aiCfg.VoiceNoteAutoReply) {
+			_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", "🎤 [Voice Note]")
+			return
+		}
+
+		// 1. Transcribe voice note audio -> text
+		transcript, sttProv, sttErr := wsMgr.TranscribeVoiceNoteAudio(userID, audioBytes, mimeType, cfg.JwtSecret, serverAIKeys)
+		if sttErr != nil || strings.TrimSpace(transcript) == "" {
+			log.Printf("[WS %s] Voice note STT skipped (%v)", userID, sttErr)
+			_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", "🎤 [Voice Note]")
+			return
+		}
+		_, _, _ = wsMgr.AppendChatMessageWithJID(userID, chatJID, phone, pushName, "in", "🎤 [Voice Note]: "+transcript)
+		eventBroker.Publish(userID, "chat_message", map[string]any{"phone": phone, "direction": "in", "type": "voice_note"})
+
+		// 2. Generate AI reply tailored for spoken voice note delivery
+		voicePrompt := "The customer sent a WhatsApp voice note. Reply in 1 to 2 natural, clear spoken sentences without emojis or markdown because your reply will be sent as a voice note."
+		aiRes, genErr := wsMgr.GenerateAIReply(userID, transcript, history, voicePrompt, serverAIKeys, true)
+		if genErr != nil || strings.TrimSpace(aiRes.Reply) == "" {
+			log.Printf("[WS %s] Voice note AI reply failed: %v", userID, genErr)
+			return
+		}
+
+		// 3. Convert AI reply text -> native WhatsApp OGG/Opus PTT voice note & send as voice note (NOT text!)
+		oggBytes, outDur, waveform, ttsErr := wsMgr.SynthesizeVoiceNoteOGG(userID, aiRes.Reply, cfg.JwtSecret, serverAIKeys)
+		if ttsErr != nil || len(oggBytes) == 0 {
+			log.Printf("[WS %s] Voice note TTS encode failed: %v", userID, ttsErr)
+			return
+		}
+		msgID, dest, sendErr := waMgr.SendVoiceNote(userID, replyTarget, oggBytes, outDur, waveform)
+		if sendErr != nil {
+			log.Printf("[WS %s] Voice note send failed: %v", userID, sendErr)
+			return
+		}
+		wsMgr.RecordBYOKMessageSent(userID, "whatsapp", "Voice note")
+		recordAutoReply(userID, replyTarget)
+		_, _, _ = wsMgr.AppendChatMessageWithSource(userID, chatJID, phone, pushName, "ai", "Wapp AI Voice Note", "🔊 [Voice Note]: "+aiRes.Reply)
+		database.LogMessage(userID, dest, "[Voice Note AI Reply]", "delivered", msgID, "")
+		eventBroker.Publish(userID, "chat_message", map[string]any{"phone": phone, "direction": "ai", "type": "voice_note"})
+		log.Printf("[WS %s] Voice note AI reply sent (%s -> %s, %ds, msgId=%s)", userID, sttProv, dest, outDur, msgID)
+	}
+
 	mux := http.NewServeMux()
 
 	// Health & Root
@@ -856,7 +922,7 @@ func main() {
 			writeJSON(w, 500, map[string]any{"success": false, "error": "Failed to check quota."})
 			return
 		}
-		if !preStats.IsUnlimited && preStats.RemainingToday <= 0 {
+		if !wsMgr.UsesOwnAIKey(userID) && !preStats.IsUnlimited && preStats.RemainingToday <= 0 {
 			writeJSON(w, 429, map[string]any{
 				"success": false,
 				"error":   fmt.Sprintf("Daily limit of %d messages reached.", preStats.Limit),
@@ -2143,9 +2209,11 @@ func main() {
 							WaID string `json:"wa_id"`
 						} `json:"contacts"`
 						Messages []struct {
-							From        string `json:"from"`
-							Type        string `json:"type"`
-							Text        *struct{ Body string `json:"body"` } `json:"text"`
+							From string `json:"from"`
+							Type string `json:"type"`
+							Text *struct {
+								Body string `json:"body"`
+							} `json:"text"`
 							Interactive *struct {
 								Type        string `json:"type"`
 								ButtonReply *struct {
@@ -3442,7 +3510,12 @@ try {
 			"success":   res.Connected,
 			"database":  res,
 			"databases": conn.Databases.Safe(),
-			"error":     func() string { if !res.Connected { return res.StatusMessage }; return "" }(),
+			"error": func() string {
+				if !res.Connected {
+					return res.StatusMessage
+				}
+				return ""
+			}(),
 		})
 	}))
 
@@ -3493,6 +3566,52 @@ try {
 			"database":  res,
 			"databases": conn.Databases.Safe(),
 		})
+	}))
+
+	// Early Access (Text Only) AI Model Connectors (OpenAI/ChatGPT, Anthropic, DeepSeek, OpenRouter, Gemini, Groq)
+	mux.HandleFunc("PUT /api/workspace/connectors/ai-models/{provider}", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		var body workspace.AIModelSaveRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "Invalid JSON body."})
+			return
+		}
+		saved, err := wsMgr.SaveAIModelConnector(uid, provider, cfg.JwtSecret, body)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		conn, _ := wsMgr.GetConnectors(uid)
+		writeJSON(w, 200, map[string]any{
+			"success":  true,
+			"model":    saved,
+			"aiModels": conn.AIModels.Safe(),
+		})
+	}))
+
+	mux.HandleFunc("POST /api/workspace/connectors/ai-models/{provider}/test", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		res, err := wsMgr.TestAIModelConnector(uid, provider, cfg.JwtSecret)
+		conn, _ := wsMgr.GetConnectors(uid)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error(), "model": res, "aiModels": conn.AIModels.Safe()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "model": res, "aiModels": conn.AIModels.Safe()})
+	}))
+
+	mux.HandleFunc("DELETE /api/workspace/connectors/ai-models/{provider}", requireUser(func(w http.ResponseWriter, r *http.Request, c jwt.MapClaims) {
+		uid := fmt.Sprint(c["id"])
+		provider := r.PathValue("provider")
+		res, err := wsMgr.DisconnectAIModelConnector(uid, provider)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		conn, _ := wsMgr.GetConnectors(uid)
+		writeJSON(w, 200, map[string]any{"success": true, "model": res, "aiModels": conn.AIModels.Safe()})
 	}))
 
 	// ---------------- INSTAGRAM AUTOMATION (Meta Unified Login + Official Webhooks) ----------------

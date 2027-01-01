@@ -1,22 +1,15 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
 import { supabase } from '@/lib/supabase';
 import sharp from 'sharp';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 
 const BUCKET = 'project-photos';
+const ALLOWED_VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v', 'ogg']);
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch {
-    return false;
-  }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export async function POST(request) {
@@ -61,10 +54,14 @@ export async function POST(request) {
     contentType = 'image/webp';
     filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.webp`;
   } else {
-    // Video — upload as-is
+    // Video — upload as-is with strict extension allowlist
     buffer = Buffer.from(await file.arrayBuffer());
     contentType = file.type;
-    const ext = file.name.split('.').pop().toLowerCase();
+    const rawExt = String(file.name || '').split('.').pop().toLowerCase();
+    const ext = ALLOWED_VIDEO_EXTENSIONS.has(rawExt) ? rawExt : null;
+    if (!ext) {
+      return NextResponse.json({ error: 'Unsupported video extension' }, { status: 400 });
+    }
     filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
   }
 

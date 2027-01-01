@@ -34,6 +34,7 @@ import ConnectorsView from './components/workspace/ConnectorsView';
 import OwnWhatsAppGate from './components/workspace/OwnWhatsAppGate';
 import TelegramView from './components/workspace/TelegramView';
 import TelegramComingSoonView from './components/workspace/TelegramComingSoonView';
+import CallingView from './components/workspace/CallingView';
 import AiCopilotWidget from './components/workspace/AiCopilotWidget';
 import ReviewLanding from './components/ReviewLanding';
 import { META_APP_REVIEW_MODE } from './lib/reviewMode';
@@ -84,7 +85,8 @@ import {
   PanelLeftOpen,
   Bot,
   Plug,
-  UserCircle
+  UserCircle,
+  PhoneCall
 } from 'lucide-react';
 
 export default function App() {
@@ -1210,7 +1212,8 @@ export default function App() {
                                   badge: hasOwnDevice ? 'Live' : 'Link',
                                   badgeGreen: hasOwnDevice
                                 },
-                                { id: 'telegram', label: 'Telegram', icon: Send, badge: 'Bot', badgeGreen: true }
+                                { id: 'telegram', label: 'Telegram', icon: Send, badge: 'Bot', badgeGreen: true },
+                                { id: 'calling', label: 'Calling', icon: PhoneCall, badge: 'Local', badgeGreen: false }
                               ]
                             },
                             {
@@ -1594,6 +1597,14 @@ export default function App() {
                         setSelectedUpgradePlan(plan);
                         setIsUpgradeModalOpen(true);
                       }}
+                      showToast={showToast}
+                    />
+                  )}
+
+                  {wsSubTab === 'calling' && (
+                    <CallingView
+                      user={user}
+                      stats={stats}
                       showToast={showToast}
                     />
                   )}

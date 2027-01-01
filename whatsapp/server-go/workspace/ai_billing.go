@@ -78,7 +78,7 @@ func (m *Manager) GetAIBilling(rawUID string, serverKeys ServerAIKeys) (AIBillin
 	aiCfg := readJSONFile(filepath.Join(dir, "ai.json"), defaultAIConfig())
 	l.RUnlock()
 
-	activePrice := basePrice
+	activePrice := DefaultAIPricePerReplyINR
 	if aiCfg.BillingMode != "byok" {
 		activePrice = ModelPriceINR(aiCfg.Provider, basePrice)
 	}
@@ -161,4 +161,20 @@ func (m *Manager) RecordAIBillCharge(rawUID, channel, summary string, chargeINR 
 
 	_ = writeJSONAtomic(path, led)
 	return led
+}
+
+// UsesOwnAIKey identifies workspaces using their own third-party text model.
+func (m *Manager) UsesOwnAIKey(rawUID string) bool {
+	cfg, err := m.GetAIConfig(rawUID)
+	return err == nil && cfg.BillingMode == "byok" && strings.TrimSpace(cfg.APIKey) != ""
+}
+
+// RecordBYOKMessageSent must be called only after the transport confirms a send.
+// Draft generation, transcription, synthesis and failed sends incur no message fee.
+func (m *Manager) RecordBYOKMessageSent(rawUID, channel, summary string) {
+	if !m.UsesOwnAIKey(rawUID) {
+		return
+	}
+	m.RecordAIBillCharge(rawUID, channel, summary, DefaultAIPricePerReplyINR)
+	m.incrementAIUsage(rawUID, false)
 }

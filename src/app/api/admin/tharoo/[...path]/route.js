@@ -1,35 +1,43 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import { isSafeSubPath } from '@/lib/adminSecurity';
 
 const THAROO_API = (process.env.NEXT_PUBLIC_THAROO_API_URL || 'http://127.0.0.1:4000')
   .replace(/\/$/, '')
   .replace(/^http:\/\/localhost:/i, 'http://127.0.0.1:');
-const THAROO_ADMIN_KEY = process.env.THAROO_REALTIME_API_KEY || 'dev-realtime-secret';
+const THAROO_ADMIN_KEY = (process.env.THAROO_REALTIME_API_KEY || '').trim();
+const noStoreHeaders = { 'Cache-Control': 'private, no-store' };
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch {
-    return false;
-  }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 async function proxy(request, context) {
   if (!(await isAdmin())) {
     return NextResponse.json(
       { success: false, error: { message: 'Portfolio admin login required' } },
-      { status: 401 }
+      { status: 401, headers: noStoreHeaders }
+    );
+  }
+
+  if (!THAROO_ADMIN_KEY) {
+    return NextResponse.json(
+      { success: false, error: { message: 'THAROO_REALTIME_API_KEY is not configured.' } },
+      { status: 503, headers: noStoreHeaders }
     );
   }
 
   const { path = [] } = await context.params;
   const subPath = Array.isArray(path) ? path.join('/') : String(path || '');
+  if (!isSafeSubPath(subPath)) {
+    return NextResponse.json(
+      { success: false, error: { message: 'Invalid Tharoo admin path.' } },
+      { status: 400, headers: noStoreHeaders }
+    );
+  }
+
   const search = request.nextUrl?.search || '';
   const targetUrl = `${THAROO_API}/api/v1/admin/${subPath}${search}`;
 
@@ -57,14 +65,14 @@ async function proxy(request, context) {
       error: { message: `Invalid response from Tharoo API (${upstream.status})` },
     }));
 
-    return NextResponse.json(data, { status: upstream.status });
+    return NextResponse.json(data, { status: upstream.status, headers: noStoreHeaders });
   } catch (err) {
     return NextResponse.json(
       {
         success: false,
         error: { message: err?.message || `Unable to reach Tharoo API at ${THAROO_API}` },
       },
-      { status: 502 }
+      { status: 502, headers: noStoreHeaders }
     );
   }
 }

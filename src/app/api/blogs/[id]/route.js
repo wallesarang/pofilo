@@ -1,14 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from "@/lib/auth";
 import { createNotification } from "@/lib/notifications";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY; 
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function isAdmin() {
+  const store = await cookies();
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
+}
 
 export async function DELETE(req, { params }) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    const { id } = await params;   // ← await required in Next.js 15
+    const { id } = await params;
 
     const { error } = await supabase
       .from("blogs")
@@ -24,9 +34,12 @@ export async function DELETE(req, { params }) {
 }
 
 export async function PATCH(req, { params }) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    const { id } = await params;   // ← await required in Next.js 15
+    const { id } = await params;
     const body = await req.json();
 
     const { data, error } = await supabase

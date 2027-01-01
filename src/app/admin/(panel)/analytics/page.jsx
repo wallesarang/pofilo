@@ -122,6 +122,7 @@ function getDeviceType(ua) {
 
 export default function AnalyticsAdmin() {
   const [stats, setStats] = useState(null);
+  const [statsError, setStatsError] = useState('');
   const [activeUsers, setActiveUsers] = useState(0);
   const { push } = useRouter();
 
@@ -130,9 +131,11 @@ export default function AnalyticsAdmin() {
     fetch('/api/analytics/stats')
       .then((r) => {
         if (r.status === 401) { push('/admin/login'); return null; }
+        if (!r.ok) throw new Error('Portfolio analytics are unavailable. Check the database configuration and retry.');
         return r.json();
       })
-      .then((data) => { if (data) { setStats(data); } });
+      .then((data) => { if (data && !data.error) { setStats(data); setStatsError(''); } })
+      .catch(error => setStatsError(error.message));
 
     // Poll for live active users (Edge runtime, paused when tab is hidden)
     const fetchActive = () => {
@@ -155,6 +158,7 @@ export default function AnalyticsAdmin() {
   }, []);
   useLiveVisitorStream(handleLiveVisitor);
 
+  if (statsError && !stats) return <div role="alert" className="p-5 text-amber-200">{statsError}</div>;
   if (!stats) return (
     <div className="flex items-center justify-center h-64">
       <div className="text-white/20 text-sm">Loading…</div>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { applyVisitFilters, requireAnalyticsResult } from '@/lib/analyticsQueries';
 import { getContinent } from '@/lib/utils/continent';
 import { broadcastLiveVisitor } from '@/lib/realtimeBroadcast';
 import { getClientIp, isLoopbackOrPrivateIp, isExcludedAdminIp } from '@/lib/getClientIp';
@@ -21,7 +22,7 @@ export async function OPTIONS() {
 export async function GET() {
   try {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ totalVisits: 0, todayVisits: 0, qrwallaVisits: 0 }, { headers: CORS_HEADERS });
+      return NextResponse.json({ error: 'Analytics database is not configured.' }, { status: 503, headers: CORS_HEADERS });
     }
     if (publicCountCache.data && Date.now() - publicCountCache.ts < 30000) {
       return NextResponse.json(publicCountCache.data, { headers: CORS_HEADERS });
@@ -31,15 +32,13 @@ export async function GET() {
     const todayStart = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate(), 0, 0, 0, 0) - IST_OFFSET_MS);
     const todayIso = todayStart.toISOString();
 
-    const [
-      { count: qrwallaVisits },
-      { count: qrwallaTodayVisits },
-      { count: totalVisits },
-    ] = await Promise.all([
-      supabase.from('visits').select('*', { count: 'exact', head: true }).ilike('page', 'qrwalla.in%'),
-      supabase.from('visits').select('*', { count: 'exact', head: true }).ilike('page', 'qrwalla.in%').gte('created_at', todayIso),
+    const results = await Promise.all([
+      applyVisitFilters(supabase.from('visits').select('*', { count: 'exact', head: true }), 'qrwalla'),
+      applyVisitFilters(supabase.from('visits').select('*', { count: 'exact', head: true }), 'qrwalla').gte('created_at', todayIso),
       supabase.from('visits').select('*', { count: 'exact', head: true }),
     ]);
+    results.forEach((result, index) => requireAnalyticsResult(result, ['QRWALLA total', 'QRWALLA today', 'total visits'][index], { count: true }));
+    const [{ count: qrwallaVisits }, { count: qrwallaTodayVisits }, { count: totalVisits }] = results;
 
     const payload = {
       qrwallaVisits: qrwallaVisits || 0,
@@ -49,7 +48,7 @@ export async function GET() {
     publicCountCache = { ts: Date.now(), data: payload };
     return NextResponse.json(payload, { headers: CORS_HEADERS });
   } catch {
-    return NextResponse.json({ totalVisits: 0, qrwallaVisits: 0 }, { headers: CORS_HEADERS });
+    return NextResponse.json({ error: 'Visit counts are temporarily unavailable.' }, { status: 503, headers: CORS_HEADERS });
   }
 }
 
@@ -148,8 +147,8 @@ export async function POST(request) {
   try {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json(
-        { ok: false, status: 'skipped', message: 'Analytics skipped: Supabase credentials not configured.' },
-        { status: 200, headers: CORS_HEADERS }
+        { ok: false, error: 'Analytics database is not configured.' },
+        { status: 503, headers: CORS_HEADERS }
       );
     }
 

@@ -50,3 +50,8 @@ whatsapp/server/local_db.json
 *.dll
 *.so
 *.dylib
+
+# Go calling engine secrets and linked-device state
+whatsapp/server-calling-go/calling-go-config.json
+whatsapp/server-calling-go/wa-go-session/
+whatsapp/server-calling-go/whape-calling

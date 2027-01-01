@@ -617,7 +617,7 @@ func (m *Manager) SendTelegramBroadcast(rawUID, targetMode, channelChatID, text 
 		if ch == "" {
 			return 0, 0, cfg, fmt.Errorf("Enter a Channel @username or Chat ID (e.g. @mychannel)")
 		}
-		if err := sendTelegramText(tok, ch, text, btns, ""); err != nil {
+		if err := m.sendTelegramTextMetered(rawUID, tok, ch, text, btns, ""); err != nil {
 			return 0, 1, cfg, fmt.Errorf("Could not post to %s (make sure your bot is an Admin in that channel): %w", ch, err)
 		}
 		sent = 1
@@ -635,7 +635,7 @@ func (m *Manager) SendTelegramBroadcast(rawUID, targetMode, channelChatID, text 
 			if i >= 500 {
 				break
 			}
-			if sErr := sendTelegramText(tok, sub.ChatID, text, btns, ""); sErr != nil {
+			if sErr := m.sendTelegramTextMetered(rawUID, tok, sub.ChatID, text, btns, ""); sErr != nil {
 				failed++
 			} else {
 				sent++
@@ -857,14 +857,14 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 	}
 	if lower == "/reset" || ((lower == "/cancel" || lower == "cancel") && !hasCustomCancelRule) {
 		m.clearTelegramSession(uid, chatID)
-		_ = sendTelegramText(tok, chatID, "Cancelled! Send /start anytime to begin again.", nil, businessConnID)
+		_ = m.sendTelegramTextMetered(uid, tok, chatID, "Cancelled! Send /start anytime to begin again.", nil, businessConnID)
 		return
 	}
 	// Handle STOP / unsubscribe politely
 	if lower == "/stop" || lower == "stop" || lower == "unsubscribe" {
 		m.clearTelegramSession(uid, chatID)
 		m.setTelegramSubscriberOptIn(uid, chatID, false)
-		_ = sendTelegramText(tok, chatID, "You have been unsubscribed from broadcasts. Send /start anytime to rejoin.", nil, businessConnID)
+		_ = m.sendTelegramTextMetered(uid, tok, chatID, "You have been unsubscribed from broadcasts. Send /start anytime to rejoin.", nil, businessConnID)
 		return
 	}
 
@@ -872,7 +872,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 	if (lower == "/start" || strings.HasPrefix(lower, "/start ")) && cfg.WelcomeEnabled && strings.TrimSpace(cfg.WelcomeText) != "" {
 		m.clearTelegramSession(uid, chatID)
 		m.setTelegramSubscriberOptIn(uid, chatID, true)
-		if sErr := sendTelegramText(tok, chatID, cfg.WelcomeText, cfg.WelcomeButtons, businessConnID); sErr != nil {
+		if sErr := m.sendTelegramTextMetered(uid, tok, chatID, cfg.WelcomeText, cfg.WelcomeButtons, businessConnID); sErr != nil {
 			log.Printf("[TG %s] welcome send failed: %v", uid, sErr)
 			return
 		}
@@ -970,7 +970,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 						tgBtns = append(tgBtns, TelegramButton{Label: it.ID + ". " + it.Title, Type: "reply", Value: it.ID})
 					}
 				}
-				if sErr := sendTelegramText(tok, chatID, outText, tgBtns, businessConnID); sErr == nil {
+				if sErr := m.sendTelegramTextMetered(uid, tok, chatID, outText, tgBtns, businessConnID); sErr == nil {
 					dirKind := "automation"
 					if act.Type == "ai_reply" {
 						dirKind = "ai"
@@ -1017,7 +1017,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 			}
 		}
 		if strings.TrimSpace(replyOut) != "" {
-			if sErr := sendTelegramText(tok, chatID, replyOut, matched.Buttons, businessConnID); sErr != nil {
+			if sErr := m.sendTelegramTextMetered(uid, tok, chatID, replyOut, matched.Buttons, businessConnID); sErr != nil {
 				log.Printf("[TG %s] rule reply failed: %v", uid, sErr)
 				return
 			}
@@ -1031,7 +1031,7 @@ func (m *Manager) ProcessTelegramWebhook(uid string, rawBody []byte, jwtSecret s
 	if isProPlan {
 		if aiCfg, aiErr := m.GetAIConfig(uid); aiErr == nil && aiCfg.Enabled {
 			if aiRes, gErr := m.GenerateAIReply(uid, incomingText, history, "", serverKeys, true); gErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
-				if sErr := sendTelegramText(tok, chatID, aiRes.Reply, nil, businessConnID); sErr == nil {
+				if sErr := m.sendTelegramTextMetered(uid, tok, chatID, aiRes.Reply, nil, businessConnID); sErr == nil {
 					_, _, _ = m.AppendChatMessageWithSource(uid, tgChatKey, tgHandle, tgDisplayName, "ai", "Wapp AI", aiRes.Reply)
 					m.incrementTelegramStats(uid, "")
 					log.Printf("[TG %s] Wapp AI replied (%s) -> %s", uid, aiRes.Model, chatID)
@@ -1061,7 +1061,7 @@ func (m *Manager) SendTelegramDirectReply(rawUID, chatJID, text, jwtSecret strin
 	if err != nil || strings.TrimSpace(tok) == "" {
 		return fmt.Errorf("Telegram Bot token unavailable — please reconnect Telegram")
 	}
-	return sendTelegramText(tok, cid, strings.TrimSpace(text), nil, "")
+	return m.sendTelegramTextMetered(rawUID, tok, cid, strings.TrimSpace(text), nil, "")
 }
 
 func (m *Manager) upsertTelegramSubscriber(rawUID, chatID, username, firstName, lastMsg string) bool {
@@ -1256,7 +1256,7 @@ func (m *Manager) continueTelegramFlow(
 	curStep := rule.Steps[sess.StepIndex]
 	if curStep.Type == "ask" || curStep.Type == "question" {
 		if errMsg, ok := validateStepAnswer(incomingText, curStep.Validation); !ok {
-			_ = sendTelegramText(botToken, chatID, errMsg, optionsToInlineButtons(curStep.Options), businessConnID)
+			_ = m.sendTelegramTextMetered(uid, botToken, chatID, errMsg, optionsToInlineButtons(curStep.Options), businessConnID)
 			return
 		}
 		field := curStep.Field
@@ -1297,7 +1297,7 @@ func (m *Manager) advanceTelegramFlow(
 				txt = step.Title
 			}
 			if strings.TrimSpace(txt) != "" {
-				_ = sendTelegramText(botToken, chatID, txt, step.Buttons, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, txt, step.Buttons, businessConnID)
 			}
 			sess.StepIndex++
 
@@ -1329,7 +1329,7 @@ func (m *Manager) advanceTelegramFlow(
 			if len(btns) == 0 && len(opts) > 0 {
 				btns = optionsToInlineButtons(opts)
 			}
-			_ = sendTelegramText(botToken, chatID, prompt, btns, businessConnID)
+			_ = m.sendTelegramTextMetered(uid, botToken, chatID, prompt, btns, businessConnID)
 			sess.WaitingForInput = true
 			m.saveTelegramSession(uid, sess)
 			return
@@ -1389,7 +1389,7 @@ func (m *Manager) advanceTelegramFlow(
 						}
 					}
 				}
-				_ = sendTelegramText(botToken, chatID, takenMsg, freeBtns, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, takenMsg, freeBtns, businessConnID)
 				sess.StepIndex = retryIdx
 				sess.WaitingForInput = true
 				m.saveTelegramSession(uid, sess)
@@ -1403,12 +1403,12 @@ func (m *Manager) advanceTelegramFlow(
 			passed := evalLogicCondition(val, step.ConditionOp, step.ConditionValue)
 			if passed {
 				if strings.TrimSpace(step.IfTrueMessage) != "" {
-					_ = sendTelegramText(botToken, chatID, renderTemplate(step.IfTrueMessage, sess.Answers), nil, businessConnID)
+					_ = m.sendTelegramTextMetered(uid, botToken, chatID, renderTemplate(step.IfTrueMessage, sess.Answers), nil, businessConnID)
 				}
 				sess.StepIndex++
 			} else {
 				if strings.TrimSpace(step.IfFalseMessage) != "" {
-					_ = sendTelegramText(botToken, chatID, renderTemplate(step.IfFalseMessage, sess.Answers), nil, businessConnID)
+					_ = m.sendTelegramTextMetered(uid, botToken, chatID, renderTemplate(step.IfFalseMessage, sess.Answers), nil, businessConnID)
 				}
 				if step.SkipNextIfFalse {
 					sess.StepIndex += 2
@@ -1445,7 +1445,7 @@ func (m *Manager) advanceTelegramFlow(
 				sess.Answers[outField] = fmt.Sprintf("₹%.2f", total)
 			}
 			if strings.TrimSpace(step.Prompt) != "" {
-				_ = sendTelegramText(botToken, chatID, renderTemplate(step.Prompt, sess.Answers), nil, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, renderTemplate(step.Prompt, sess.Answers), nil, businessConnID)
 			}
 			sess.StepIndex++
 
@@ -1496,7 +1496,7 @@ func (m *Manager) advanceTelegramFlow(
 			if confirm == "" {
 				confirm = fmt.Sprintf("Confirmed! Reference ID: %s", sess.Answers["booking_id"])
 			}
-			_ = sendTelegramText(botToken, chatID, confirm, step.Buttons, businessConnID)
+			_ = m.sendTelegramTextMetered(uid, botToken, chatID, confirm, step.Buttons, businessConnID)
 			sess.StepIndex++
 
 		case "lookup_records":
@@ -1507,7 +1507,7 @@ func (m *Manager) advanceTelegramFlow(
 				if empty == "" {
 					empty = "You don't have any active records yet."
 				}
-				_ = sendTelegramText(botToken, chatID, empty, step.Buttons, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, empty, step.Buttons, businessConnID)
 			} else {
 				var lines []string
 				header := step.Prompt
@@ -1518,7 +1518,7 @@ func (m *Manager) advanceTelegramFlow(
 				for _, r := range recs {
 					lines = append(lines, formatRecordSummary(r))
 				}
-				_ = sendTelegramText(botToken, chatID, strings.Join(lines, "\n\n"), step.Buttons, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, strings.Join(lines, "\n\n"), step.Buttons, businessConnID)
 			}
 			sess.StepIndex++
 
@@ -1532,7 +1532,7 @@ func (m *Manager) advanceTelegramFlow(
 				_, _ = m.CancelUserRecord(uid, col, chatID, recID)
 			}
 			if strings.TrimSpace(step.ConfirmMessage) != "" {
-				_ = sendTelegramText(botToken, chatID, renderTemplate(step.ConfirmMessage, sess.Answers), step.Buttons, businessConnID)
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, renderTemplate(step.ConfirmMessage, sess.Answers), step.Buttons, businessConnID)
 			}
 			sess.StepIndex++
 
@@ -1545,8 +1545,10 @@ func (m *Manager) advanceTelegramFlow(
 			}
 			extra := renderTemplate(step.Prompt, sess.Answers) + "\nCustomer details collected: " + strings.Join(summaryParts, ", ")
 			if aiRes, aiErr := m.GenerateAIReply(uid, "Respond to the customer based on the collected details.", nil, extra, serverKeys, false); aiErr == nil && strings.TrimSpace(aiRes.Reply) != "" {
-				m.RecordAIBillCharge(uid, "telegram", "Flow AI: "+rule.Name, serverKeys.EffectivePrice())
-				_ = sendTelegramText(botToken, chatID, aiRes.Reply, step.Buttons, businessConnID)
+				if !m.UsesOwnAIKey(uid) {
+					m.RecordAIBillCharge(uid, "telegram", "Flow AI: "+rule.Name, serverKeys.EffectivePrice())
+				}
+				_ = m.sendTelegramTextMetered(uid, botToken, chatID, aiRes.Reply, step.Buttons, businessConnID)
 			}
 			sess.StepIndex++
 
@@ -1649,8 +1651,10 @@ ALWAYS reply with ONLY a single valid JSON object (no markdown fences):
 	}
 
 	// Bill ₹0.10 for this Telegram AI reply in ai_billing.json!
-	m.RecordAIBillCharge(uid, "telegram", clipText(incomingText, 60), serverKeys.EffectivePrice())
-	m.incrementAIUsage(uid, true)
+	if !m.UsesOwnAIKey(uid) {
+		m.RecordAIBillCharge(uid, "telegram", clipText(incomingText, 60), serverKeys.EffectivePrice())
+		m.incrementAIUsage(uid, true)
+	}
 
 	var out struct {
 		Reply      string            `json:"reply"`
@@ -1703,8 +1707,16 @@ ALWAYS reply with ONLY a single valid JSON object (no markdown fences):
 	}
 
 	if strings.TrimSpace(replyText) != "" {
-		if sErr := sendTelegramText(botToken, chatID, replyText, nil, businessConnID); sErr == nil {
+		if sErr := m.sendTelegramTextMetered(uid, botToken, chatID, replyText, nil, businessConnID); sErr == nil {
 			m.incrementTelegramStats(uid, "")
 		}
 	}
+}
+
+func (m *Manager) sendTelegramTextMetered(uid, botToken, chatID, text string, buttons []TelegramButton, businessConnID string) error {
+	if err := sendTelegramText(botToken, chatID, text, buttons, businessConnID); err != nil {
+		return err
+	}
+	m.RecordBYOKMessageSent(uid, "telegram", text)
+	return nil
 }

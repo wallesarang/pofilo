@@ -14,6 +14,7 @@ export const ALLOWED_WS_TABS = [
   'community',
   'device',
   'telegram',
+  'calling',
   'api',
   'account',
   'upcoming'

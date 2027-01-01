@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 export async function POST(req) {
+  const store = await cookies();
+  if (!(await verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { slug, isActive } = await req.json();
     const cleanSlug = String(slug || '').toLowerCase().trim();
@@ -29,4 +36,3 @@ export async function POST(req) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
-

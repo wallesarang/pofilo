@@ -1,15 +1,24 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { supabase } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { isLoopbackOrPrivateIp, isExcludedAdminIp, normalizeIp } from '@/lib/getClientIp';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import { sanitizePostgrestId } from '@/lib/adminSecurity';
 
 const rawServerUrl = (process.env.WHAPE_SERVER_URL || '').trim();
 const WHAPE_SERVER_URL = (!rawServerUrl || rawServerUrl.toLowerCase().includes('wacapi'))
   ? 'https://wapi.5araang.in'
   : rawServerUrl.replace(/\/$/, '');
-const ADMIN_SECRET = process.env.WHAPE_ADMIN_SECRET || 'sarang_wh_admin_2026';
+const ADMIN_SECRET = (process.env.WHAPE_ADMIN_SECRET || '').trim();
 const resendApiKey = process.env.RESEND_API_KEY || '';
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
+const noStoreHeaders = { 'Cache-Control': 'private, no-store' };
+
+async function isAdmin() {
+  const store = await cookies();
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
+}
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -50,40 +59,46 @@ function formatEncryptedKey(key) {
  * - WhatsApp Gateway Sessions
  */
 export async function GET() {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: noStoreHeaders });
+  }
+
   let masterBotData = { ready: false, phone: null, qr: null };
   let gatewayTelemetry = null;
 
   // 1. Silent ping to VPS Baileys worker (timeout 3000ms, NO console warning spam)
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+  if (ADMIN_SECRET) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3000);
 
-    const [statusRes, qrRes] = await Promise.allSettled([
-      fetch(`${WHAPE_SERVER_URL}/api/admin/whatsapp/status`, {
-        headers: { 'x-admin-key': ADMIN_SECRET },
-        signal: controller.signal
-      }),
-      fetch(`${WHAPE_SERVER_URL}/api/admin/whatsapp/qr`, {
-        headers: { 'x-admin-key': ADMIN_SECRET },
-        signal: controller.signal
-      })
-    ]);
+      const [statusRes, qrRes] = await Promise.allSettled([
+        fetch(`${WHAPE_SERVER_URL}/api/admin/whatsapp/status`, {
+          headers: { 'x-admin-key': ADMIN_SECRET },
+          signal: controller.signal
+        }),
+        fetch(`${WHAPE_SERVER_URL}/api/admin/whatsapp/qr`, {
+          headers: { 'x-admin-key': ADMIN_SECRET },
+          signal: controller.signal
+        })
+      ]);
 
-    clearTimeout(timeout);
+      clearTimeout(timeout);
 
-    const statusJson = statusRes.status === 'fulfilled' && statusRes.value.ok ? await statusRes.value.json().catch(() => null) : null;
-    const qrJson = qrRes.status === 'fulfilled' && qrRes.value.ok ? await qrRes.value.json().catch(() => null) : null;
+      const statusJson = statusRes.status === 'fulfilled' && statusRes.value.ok ? await statusRes.value.json().catch(() => null) : null;
+      const qrJson = qrRes.status === 'fulfilled' && qrRes.value.ok ? await qrRes.value.json().catch(() => null) : null;
 
-    masterBotData = {
-      ready: Boolean(statusJson?.ready),
-      phone: statusJson?.phone || null,
-      connectedPhones: statusJson?.connectedPhones || (statusJson?.phone ? [statusJson.phone] : []),
-      totalConnected: statusJson?.totalConnected ?? (statusJson?.ready ? 1 : 0),
-      nodes: statusJson?.nodes || statusJson?.pool?.nodes || [],
-      qr: qrJson?.qr || null
-    };
-  } catch (_) {
-    // Silent catch - server offline or standby, no console spam
+      masterBotData = {
+        ready: Boolean(statusJson?.ready),
+        phone: statusJson?.phone || null,
+        connectedPhones: statusJson?.connectedPhones || (statusJson?.phone ? [statusJson.phone] : []),
+        totalConnected: statusJson?.totalConnected ?? (statusJson?.ready ? 1 : 0),
+        nodes: statusJson?.nodes || statusJson?.pool?.nodes || [],
+        qr: qrJson?.qr || null
+      };
+    } catch (_) {
+      // Silent catch - server offline or standby, no console spam
+    }
   }
 
   // 2. Fetch all real data in parallel from Supabase PostgreSQL
@@ -255,6 +270,10 @@ export async function GET() {
  * Master WhatsApp Session Management & Gateway Admin Actions
  */
 export async function POST(req) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401, headers: noStoreHeaders });
+  }
+
   try {
     const body = await req.json();
     const { action } = body;
@@ -402,11 +421,15 @@ export async function POST(req) {
       const nowIso = new Date().toISOString();
 
       if (paymentId) {
+        const safePaymentId = sanitizePostgrestId(paymentId);
+        if (!safePaymentId) {
+          return NextResponse.json({ success: false, error: 'Invalid payment identifier' }, { status: 400, headers: noStoreHeaders });
+        }
         await supabase.from('payments').update({
           status: 'captured',
           paid_at: nowIso,
           amount: Number(amount) || 100
-        }).or(`id.eq.${paymentId},order_id.eq.${paymentId},utr.eq.${paymentId}`);
+        }).or(`id.eq.${safePaymentId},order_id.eq.${safePaymentId},utr.eq.${safePaymentId}`);
       }
 
       if (email) {
@@ -440,6 +463,13 @@ export async function POST(req) {
       }
 
       return NextResponse.json({ success: true, message: 'Payment confirmed and user upgraded to Pro' });
+    }
+
+    if (['master_logout', 'master_pairing_code', 'send_test_message', 'master_status', 'master_qr', 'master_refresh_qr'].includes(action) && !ADMIN_SECRET) {
+      return NextResponse.json(
+        { success: false, error: 'WHAPE_ADMIN_SECRET is not configured on this deployment.' },
+        { status: 503, headers: noStoreHeaders }
+      );
     }
 
     if (action === 'master_logout') {

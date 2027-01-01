@@ -1,0 +1,5 @@
+node_modules/
+wa-session/
+calling-config.json
+.whisper-cache/
+.env

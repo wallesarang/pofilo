@@ -1,19 +1,11 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch {
-    return false;
-  }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export async function GET(request) {

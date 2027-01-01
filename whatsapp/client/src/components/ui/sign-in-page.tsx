@@ -88,6 +88,8 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
   const [phoneOtp, setPhoneOtp] = useState('')
   const [requirePhoneOtp, setRequirePhoneOtp] = useState(false)
   const [phoneOtpSent, setPhoneOtpSent] = useState(false)
+  const [voiceCallOtpActive, setVoiceCallOtpActive] = useState(false)
+  const [voiceCallOtpLoading, setVoiceCallOtpLoading] = useState(false)
   const [duplicateDetected, setDuplicateDetected] = useState(false)
   const [loading, setLoading] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
@@ -183,6 +185,35 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
       if (typeof opts.skippedAddr === 'boolean') setAddressSkipped(opts.skippedAddr)
       setRequirePhoneOtp(Boolean(data.requirePhoneOtp))
       setPhoneOtpSent(Boolean(data.phoneOtpSent))
+
+      // If local Desktop Calling Engine is running & we have a phone number, trigger Voice Call OTP too
+      const callPhone = opts.targetPhone || phone.trim() || (detectIdentifierType(opts.ident || identifier) === 'phone' ? (opts.ident || identifier).trim() : '')
+      if (callPhone && !META_APP_REVIEW_MODE) {
+        try {
+          const callBase = localStorage.getItem('wh_local_calling_url') || 'http://localhost:3200'
+          const callRes = await fetch(`${callBase.replace(/\/+$/, '')}/api/otp/call`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: callPhone,
+              email: (data.email || opts.targetEmail || email).trim().toLowerCase(),
+              purpose: 'login verification'
+            }),
+            signal: AbortSignal.timeout(4000)
+          })
+          const callData = await callRes.json().catch(() => ({}))
+          if (callRes.ok && callData.success) {
+            setVoiceCallOtpActive(true)
+            setSuccessMsg(
+              callData.otpCall?.simulated
+                ? `Voice Call OTP ready (${callData.otpCall.phone}) — preview code: ${callData.otpCall.previewCode}`
+                : `WhatsApp Voice Call placed to ${callData.otpCall?.phone || callPhone} — answer to hear your 6-digit OTP!`
+            )
+          }
+        } catch {
+          /* Local Desktop Calling Engine offline — standard OTP remains active */
+        }
+      }
       setPhoneOtp('')
       setOtpDigits(['', '', '', '', '', ''])
       setResendCooldown(Number(data.cooldownSeconds) || 60)
@@ -928,7 +959,55 @@ export function LoginPage({ mode, onAuthSuccess, onBack }: LoginPageProps) {
                 )}
               </button>
 
-              <div className="text-center pt-1">
+              <div className="flex flex-col items-center gap-2 pt-1">
+                {!META_APP_REVIEW_MODE && (
+                  <button
+                    type="button"
+                    disabled={voiceCallOtpLoading || loading}
+                    onClick={async () => {
+                      const targetPhone = phone.trim() || (detectIdentifierType(identifier) === 'phone' ? identifier.trim() : '')
+                      if (!targetPhone) {
+                        setError('Enter your phone number to receive a WhatsApp Voice Call OTP.')
+                        return
+                      }
+                      setVoiceCallOtpLoading(true)
+                      setError(null)
+                      try {
+                        const callBase = localStorage.getItem('wh_local_calling_url') || 'http://localhost:3200'
+                        const res = await fetch(`${callBase.replace(/\/+$/, '')}/api/otp/call`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            phone: targetPhone,
+                            email: (resolvedEmail || email).trim().toLowerCase(),
+                            purpose: 'login verification'
+                          }),
+                          signal: AbortSignal.timeout(5000)
+                        })
+                        const d = await res.json().catch(() => ({}))
+                        if (!res.ok || !d.success) {
+                          setError(d.error || 'Could not place Voice Call OTP.')
+                        } else {
+                          setVoiceCallOtpActive(true)
+                          setSuccessMsg(
+                            d.otpCall?.simulated
+                              ? `Voice Call OTP preview for ${d.otpCall.phone}: ${d.otpCall.previewCode}`
+                              : `Calling ${d.otpCall?.phone || targetPhone} on WhatsApp — pick up to hear your 6-digit OTP!`
+                          )
+                        }
+                      } catch {
+                        setError('Local Desktop Calling Engine (http://localhost:3200) is offline. Start it to receive Voice Call OTPs.')
+                      } finally {
+                        setVoiceCallOtpLoading(false)
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EDF9F2] hover:bg-[#DCF4E6] border border-[#CBEFD9] text-xs font-semibold text-[#128C4A] cursor-pointer disabled:opacity-50"
+                  >
+                    {voiceCallOtpLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Phone className="w-3.5 h-3.5" />}
+                    <span>{voiceCallOtpActive ? 'Call Again with OTP' : 'Get OTP via WhatsApp Call'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() =>

@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import { LOGIN_AUDIT_SETTINGS_KEY, scrubRemoteConnectSettings } from '@/lib/adminSecurity';
 import { supabase } from '@/lib/supabase';
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch { return false; }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 const PUBLIC_SETTINGS_KEYS = new Set([
@@ -22,37 +17,51 @@ const PUBLIC_SETTINGS_KEYS = new Set([
   'coming_soon',
 ]);
 
+const PROTECTED_SETTINGS_KEYS = new Set([LOGIN_AUDIT_SETTINGS_KEY]);
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const key = searchParams.get('key');
 
   const isPublicKey = Boolean(key && PUBLIC_SETTINGS_KEYS.has(key));
-  if (!isPublicKey && !(await isAdmin())) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const admin = await isAdmin();
+  if (!isPublicKey && !admin) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
   let query = supabase.from('settings').select('*');
   if (key) query = query.eq('key', key).single();
   const { data } = await query;
 
+  let responseData = data || null;
+  if (responseData && key === 'remote_connect_settings' && !admin) {
+    responseData = {
+      ...responseData,
+      value: scrubRemoteConnectSettings(responseData.value),
+    };
+  }
+
   const headers =
-    isPublicKey && key !== 'coming_soon'
+    isPublicKey && key !== 'coming_soon' && !admin
       ? { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600' }
       : { 'Cache-Control': 'private, no-store' };
 
-  return NextResponse.json(data || null, { headers });
+  return NextResponse.json(responseData, { headers });
 }
 
 export async function PATCH(request) {
   if (!(await isAdmin())) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } });
   }
   const { key, value } = await request.json();
+  if (typeof key !== 'string' || !key.trim() || PROTECTED_SETTINGS_KEYS.has(key.trim())) {
+    return NextResponse.json({ error: 'Invalid or protected settings key' }, { status: 400, headers: { 'Cache-Control': 'private, no-store' } });
+  }
   const { data, error } = await supabase
     .from('settings')
-    .upsert({ key, value }, { onConflict: 'key' })
+    .upsert({ key: key.trim(), value }, { onConflict: 'key' })
     .select()
     .single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } });
 }

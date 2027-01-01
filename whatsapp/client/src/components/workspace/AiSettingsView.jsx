@@ -65,7 +65,9 @@ const BYOK_PROVIDERS = [
   { id: 'openrouter', label: 'OpenRouter Key', hint: 'sk-or-v1-...' },
   { id: 'gemini', label: 'Google Gemini Key', hint: 'AIza...' },
   { id: 'openai', label: 'OpenAI Key', hint: 'sk-...' },
-  { id: 'deepseek', label: 'DeepSeek Key', hint: 'sk-...' }
+  { id: 'deepseek', label: 'DeepSeek Key', hint: 'sk-...' },
+  { id: 'anthropic', label: 'Anthropic (Claude) Key', hint: 'sk-ant-...' },
+  { id: 'groq', label: 'Groq Key', hint: 'gsk_...' }
 ];
 
 const PERSONA_CHIPS = [
@@ -323,6 +325,7 @@ export default function AiSettingsView({
 
   // Core AI config
   const [enabled, setEnabled] = useState(true);
+  const [voiceNoteAutoReply, setVoiceNoteAutoReply] = useState(true);
   const [billingMode, setBillingMode] = useState('managed');
   const [selectedModel, setSelectedModel] = useState('whape_lite');
   const [byokProvider, setByokProvider] = useState('gemini');
@@ -394,6 +397,7 @@ export default function AiSettingsView({
 
   const applyServerConfig = (ai) => {
     setEnabled(Boolean(ai.enabled));
+    setVoiceNoteAutoReply(ai.voiceNoteAutoReply !== false);
     const mode = ai.billingMode === 'byok' ? 'byok' : 'managed';
     setBillingMode(mode);
     if (mode === 'managed') {
@@ -496,6 +500,7 @@ export default function AiSettingsView({
     const res = await saveWorkspaceAI({
       configured: true,
       enabled,
+      voiceNoteAutoReply,
       billingMode,
       provider: providerToSave,
       model: billingMode === 'managed' ? selectedModel : '',
@@ -1113,6 +1118,13 @@ export default function AiSettingsView({
                     </button>
                   </div>
 
+                  <label className="flex items-start gap-2 text-xs text-[#55524B]">
+                    <input type="checkbox" checked={voiceNoteAutoReply} onChange={(e) => setVoiceNoteAutoReply(e.target.checked)} className="mt-0.5" />
+                    <span>Reply to incoming voice notes with an AI voice note.
+                      <span className="block mt-1 text-[11px] text-[#7D7A72]">Requires configured speech processing. Text API key connectors remain text only.</span>
+                    </span>
+                  </label>
+
                   <div>
                     <label className="block text-xs font-semibold text-[#171614] mb-1">
                       System Prompt
@@ -1140,11 +1152,12 @@ export default function AiSettingsView({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1">
-                    <label className="text-xs text-[#66635B]">Daily reply cap</label>
+                    <label className="text-xs text-[#66635B]">{billingMode === 'byok' ? 'Text generation: unlimited' : 'Daily reply cap'}</label>
                     <input
                       type="number"
                       min={10}
                       max={5000}
+                      disabled={billingMode === 'byok'}
                       value={maxDailyReplies}
                       onChange={(e) => setMaxDailyReplies(e.target.value)}
                       className="w-24 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#D4D1C8] text-xs font-mono text-right outline-none"
@@ -1203,6 +1216,7 @@ export default function AiSettingsView({
                     </div>
                   ) : (
                     <div className="space-y-2.5">
+                      <p className="text-[11px] text-[#66635B]">Early Access · Text Only. Unlimited text generation; ₹0.10 per successfully sent message.</p>
                       <select
                         value={byokProvider}
                         onChange={(e) => setByokProvider(e.target.value)}

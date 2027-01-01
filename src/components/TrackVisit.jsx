@@ -117,6 +117,7 @@ export default function TrackVisit() {
         fetch('/api/analytics/visit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
           body: JSON.stringify({
             page: pathname,
             referrer: document.referrer || '',
@@ -125,6 +126,8 @@ export default function TrackVisit() {
             gpu: gpuName,
             search: window.location.search || ''
           }),
+        }).then(response => {
+          if (!response.ok) console.warn('[Analytics] Visit could not be recorded:', response.status);
         }).catch(() => {});
       };
 

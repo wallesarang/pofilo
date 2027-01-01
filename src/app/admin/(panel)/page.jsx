@@ -375,6 +375,7 @@ function getCountryName(code) {
 
 export default function AdminDashboard() {
   const [stats, setStats]           = useState(null);
+  const [statsError, setStatsError] = useState('');
   const [loading, setLoading]       = useState(true);
   const refreshingRef               = useRef(false);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -404,23 +405,26 @@ export default function AdminDashboard() {
   const fetchStats = useCallback(async (silent = false) => {
     if (!silent) refreshingRef.current = true;
     const params = new URLSearchParams();
+    if (!silent) params.set('fresh', '1');
     if (filterMonth) params.set('month', filterMonth);
     if (filterYear) params.set('year', filterYear);
     const url = '/api/analytics/stats' + (params.toString() ? `?${params.toString()}` : '');
     
-    const r = await fetch(url).catch(() => null);
-    if (!r) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (r.status === 401) { push('/admin/login'); return; }
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data || data.error) throw new Error(data?.error || 'Analytics could not be loaded. Please retry.');
+      setStats(data);
+      setStatsError('');
+      setLastUpdated(new Date());
+    } catch (error) {
+      setStatsError(error.message || 'Analytics could not be loaded. Please retry.');
+    } finally {
       setLoading(false);
       refreshingRef.current = false;
-      return;
     }
-    if (r.status === 401) { push('/admin/login'); return; }
-    if (r.ok) {
-      const data = await r.json().catch(() => null);
-      if (data) { setStats(data); setLastUpdated(new Date()); }
-    }
-    setLoading(false);
-    refreshingRef.current = false;
+
   }, [push, filterMonth, filterYear]);
 
   useEffect(() => {
@@ -480,6 +484,13 @@ export default function AdminDashboard() {
   };
 
   if (loading) return <LoadingState />;
+  if (!stats) return (
+    <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-amber-100">
+      <h1 className="font-semibold mb-2">Portfolio analytics unavailable</h1>
+      <p className="text-sm">{statsError || 'No analytics response was received.'}</p>
+      <button type="button" onClick={() => fetchStats(false)} className="mt-3 underline text-sm">Retry analytics</button>
+    </div>
+  );
 
   const s         = stats || EMPTY_STATS;
   const totalV    = s.totalVisits || 1;
@@ -524,6 +535,7 @@ export default function AdminDashboard() {
 
   return (
     <div>
+      {statsError && <div role="alert" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">{statsError} Showing the last successfully loaded counts.</div>}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-0 mb-4 md:mb-1">
         <div>
@@ -541,7 +553,7 @@ export default function AdminDashboard() {
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={filterMonth}
-            onChange={(e) => setFilterMonth(e.target.value)}
+            onChange={(e) => { setFilterMonth(e.target.value); if (e.target.value && !filterYear) setFilterYear(String(currentYear)); }}
             className="bg-[#111] border border-white/5 text-white/70 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-white/20"
           >
             <option value="">All Months</option>
@@ -554,7 +566,7 @@ export default function AdminDashboard() {
 
           <select
             value={filterYear}
-            onChange={(e) => setFilterYear(e.target.value)}
+            onChange={(e) => { setFilterYear(e.target.value); if (!e.target.value) setFilterMonth(''); }}
             className="bg-[#111] border border-white/5 text-white/70 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-white/20"
           >
             <option value="">All Years</option>

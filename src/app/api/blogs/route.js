@@ -1,10 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from "@/lib/auth";
+import { escapeHtml } from "@/lib/adminSecurity";
 import { triggerInstantIndexing } from "@/lib/indexing";
 import { createNotification } from "@/lib/notifications";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function isAdmin() {
+  const store = await cookies();
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
+}
 
 export async function GET() {
   try {
@@ -26,6 +34,9 @@ export async function GET() {
 }
 
 export async function POST(req) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const body = await req.json();
@@ -96,8 +107,8 @@ export async function POST(req) {
             subject: `New Blog Post: ${data.title}`,
             html: `
               <div style="font-family:sans-serif;max-width:600px;margin:auto;padding:32px;">
-                <h2 style="color:#ff6b1a;">${data.title}</h2>
-                <p style="color:#555;">${data.meta_description || "Read my latest blog post now."}</p>
+                <h2 style="color:#ff6b1a;">${escapeHtml(data.title)}</h2>
+                <p style="color:#555;">${escapeHtml(data.meta_description || "Read my latest blog post now.")}</p>
                 <a href="${postUrl}" style="display:inline-block;padding:12px 24px;background:#ff6b1a;color:#000;text-decoration:none;font-weight:bold;border-radius:8px;margin-top:20px;">
                   Read Article
                 </a>

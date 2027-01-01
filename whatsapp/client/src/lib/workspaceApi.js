@@ -1212,3 +1212,42 @@ export async function disconnectDatabaseConnector(provider) {
   }
   return { success: false, error: res.data?.error || 'Could not disconnect database.' };
 }
+
+// ---------------- EARLY ACCESS AI MODEL CONNECTORS (TEXT ONLY) ----------------
+
+export async function saveAiModelConnector(provider, payload) {
+  const res = await tryApiJson(`/api/workspace/connectors/ai-models/${encodeURIComponent(provider)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload || {})
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, model: res.data.model, aiModels: res.data.aiModels };
+  }
+  return { success: false, error: res.data?.error || 'Could not save AI model API key.' };
+}
+
+export async function testAiModelConnector(provider) {
+  const res = await tryApiJson(`/api/workspace/connectors/ai-models/${encodeURIComponent(provider)}/test`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, model: res.data.model, aiModels: res.data.aiModels };
+  }
+  return {
+    success: false,
+    model: res.data?.model,
+    aiModels: res.data?.aiModels,
+    error: res.data?.error || 'AI API key test failed.'
+  };
+}
+
+export async function disconnectAiModelConnector(provider) {
+  const res = await tryApiJson(`/api/workspace/connectors/ai-models/${encodeURIComponent(provider)}`, {
+    method: 'DELETE'
+  });
+  if (res.ok && res.data?.success) {
+    return { success: true, model: res.data.model, aiModels: res.data.aiModels };
+  }
+  return { success: false, error: res.data?.error || 'Could not remove AI model key.' };
+}

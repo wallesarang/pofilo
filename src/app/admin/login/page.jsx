@@ -24,6 +24,9 @@ export default function AdminLogin() {
 
       if (res.ok && data.success) {
         router.push('/admin');
+      } else if (res.status === 429) {
+        setError(data.error || 'Too many failed attempts. Please try again later.');
+        setLoading(false);
       } else {
         setError(data.error || 'Invalid password. Try again.');
         setLoading(false);

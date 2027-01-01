@@ -1,38 +1,36 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
 import { Resend } from 'resend';
 import { supabase } from '@/lib/supabase';
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import { escapeHtml } from '@/lib/adminSecurity';
 
-const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder");
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+const noStoreHeaders = { 'Cache-Control': 'private, no-store' };
 
 async function isAdmin() {
   const store = await cookies();
-  const token = store.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
-    await jwtVerify(token, secret);
-    return true;
-  } catch {
-    return false;
-  }
+  return verifyAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export async function POST(request) {
   if (!(await isAdmin())) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: noStoreHeaders });
+  }
+
+  if (!resend) {
+    return NextResponse.json({ error: 'RESEND_API_KEY is not configured.' }, { status: 503, headers: noStoreHeaders });
   }
 
   try {
     const formData = await request.formData();
-    const to = formData.get('to');
-    const subject = formData.get('subject');
-    const message = formData.get('message');
+    const to = String(formData.get('to') || '').trim();
+    const subject = String(formData.get('subject') || '').trim();
+    const message = String(formData.get('message') || '');
     const file = formData.get('file');
 
     if (!to || !subject || !message) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+      return NextResponse.json({ error: 'Missing required fields' }, { status: 400, headers: noStoreHeaders });
     }
 
     let attachments = [];
@@ -44,10 +42,8 @@ export async function POST(request) {
       });
     }
 
-    // Note: If you do not have a verified domain in Resend, 
-    // you can only send emails to the email address registered with your Resend account.
-    // To send to "any mailer", you must verify a custom domain in the Resend dashboard 
-    // and change the 'from' address below to something like 'hello@yourdomain.com'.
+    const safeMessage = escapeHtml(message);
+
     const { data, error } = await resend.emails.send({
       from: 'Sarang <support@5araang.in>',
       to: to,
@@ -60,7 +56,7 @@ export async function POST(request) {
             <p style="margin: 4px 0 0; color: #ff6b1a; font-size: 12px; text-transform: uppercase; letter-spacing: 2px;">Creative Developer</p>
           </div>
           <hr style="border: none; border-top: 1px solid #222; margin: 0 0 30px;" />
-          <div style="font-size: 15px; line-height: 1.7; color: #d4d4d4; white-space: pre-wrap;">${message}</div>
+          <div style="font-size: 15px; line-height: 1.7; color: #d4d4d4; white-space: pre-wrap;">${safeMessage}</div>
           <hr style="border: none; border-top: 1px solid #222; margin: 40px 0 20px;" />
           <div style="text-align: center; color: #666; font-size: 12px;">
             <p style="margin: 0;">Sent directly from</p>
@@ -73,20 +69,19 @@ export async function POST(request) {
 
     if (error) {
       console.error('Resend error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: error.message }, { status: 500, headers: noStoreHeaders });
     }
 
-    // Save the sent email to the inquiries database so the admin can see the history
     await supabase.from('inquiries').insert([{
       name: 'Sent by Sarang',
       email: to,
       message: `SUBJECT: ${subject}\n\n${message}`,
-      read: true // automatically mark sent emails as read
+      read: true,
     }]);
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data }, { headers: noStoreHeaders });
   } catch (err) {
     console.error('Send email error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: noStoreHeaders });
   }
 }
